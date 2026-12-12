@@ -1,12 +1,28 @@
 from urllib.parse import urlsplit
+import re
 from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from .models import Event,Official,Round,Attempt,Device,Scorecard
 
 
 class TerminalPairingTests(TestCase):
+    def test_field_listener_serves_every_asset_referenced_by_the_scoring_page(self):
+        pin=self.code("J4",official="",name="裁判4")
+        browser=self.paired_browser(pin)
+        html=browser.get("/").content.decode()
+        paths=set(re.findall(r'(?:src|href)="(/static/competition/[^\"]+)"',html))
+        self.assertTrue(paths)
+        with override_settings(ROOT_URLCONF="team_urls"):
+            for path in paths:
+                with self.subTest(path=path):
+                    response=browser.get(path)
+                    self.assertEqual(response.status_code,200)
+                    self.assertNotIn("text/html",response["Content-Type"])
+                    self.assertTrue(b"".join(response.streaming_content))
+            self.assertEqual(browser.get("/static/competition/certificates.js").status_code,404)
+
     def test_separate_seats_in_one_browser_keep_their_sessions_and_csrf(self):
         shared=Client(enforce_csrf_checks=True)
         paths={}
