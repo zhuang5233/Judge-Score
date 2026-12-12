@@ -1,0 +1,36 @@
+<section class="caster">
+  <header><strong>{{selection.group}}　{{selection.name}}</strong><b>{% if edition %}已公布 v{{edition.version}}　{{edition.created|date:"H:i:s"}}{% else %}等待成绩公布{% endif %}</b></header>
+  <div class="casterGrid">
+    <section class="casterCurrent" aria-label="当前出场选手">
+      <div class="casterCurrentHeading"><strong>{% if identity %}当前出场{% elif selection.phase == "完赛" %}本轮已结束{% else %}等待选手出场{% endif %}</strong>{% if identity %}<span>出场 {{identity.sequence}} · 第 {{identity.jump}} 跳</span>{% endif %}</div>
+      <div class="casterName">
+        <b aria-label="号码">{{identity.bib|default:"—"}}</b>
+        <div><h1>{{identity.name|default:"等待选手出场"}}</h1><p>{{identity.unit}}</p></div>
+      </div>
+      <div class="casterJump">
+        <div><span>动作代码</span><strong>{{identity.code|default:"—"}}</strong></div>
+        <div><span>难度系数 DD</span><strong>{{identity.dd|default_if_none:"—"}}</strong></div>
+        <div><span>台号</span><strong>{{identity.ramp|default:"—"}}{% if identity.right_ramp %} ／ {{identity.right_ramp}}{% endif %}</strong></div>
+      </div>
+      <p class="casterWeather">{{selection.weather}}　{{selection.wind_direction}} {% if selection.wind_speed != None %}{{selection.wind_speed}} m/s{% endif %}</p>
+      <h3 class="casterLabel">随后出场</h3>
+      <div class="casterQueue"><table>
+        <thead><tr><th>顺序</th><th>跳次</th><th>号码</th><th>姓名</th><th>单位</th><th>动作</th><th>DD</th></tr></thead>
+        <tbody>{% for a in upcoming %}<tr{% if current_identity and a.id == current_identity.id %} class="currentStart" aria-current="true"{% endif %}><td>{% if current_identity and a.id == current_identity.id %}<span class="currentMark">当前出场</span>{% endif %}{{a.sequence}}</td><td>第 {{a.jump}} 跳</td><td>{{a.bib}}</td><td>{{a.name}}</td><td>{{a.unit}}</td><td>{{a.code}}</td><td>{{a.dd}}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </section>
+    <section class="publicRank" aria-label="已公布成绩">
+      {% if last %}
+      <div class="latestPublished">
+        <div class="publishedIdentity"><span>号码 {{last.bib}} · 第 {{last.jump}} 跳</span><strong>{{last.name}}</strong><small>{{last.unit}}</small></div>
+        <div class="publishedSummary"><div><span>本跳成绩</span><strong class="publishedScore">{% if last.score %}{{last.score}}{% else %}{{last.outcome|default:"—"}}{% endif %}</strong></div><div><span>当前名次</span><strong class="publishedRank">{{last_rank|default_if_none:"—"}}</strong></div></div>
+      </div>
+      {% if published_cards %}<details class="publishedCards"><summary>查看已公布分卡</summary>{% for n,items in published_cards %}<p>J{{n}}　{% for field,value in items %}{{field.0}} {{value}}　{% endfor %}</p>{% endfor %}</details>{% endif %}
+      {% else %}<p class="awaitingPublication">等待成绩公布</p>{% endif %}
+      <h3 class="casterLabel">已公布排名</h3>
+      <div class="tableScroll"><table><thead><tr><th>名次</th><th>号码</th><th>姓名／队伍</th><th>单位</th><th>成绩</th></tr></thead>
+        <tbody>{% for x in standings %}<tr{% if last and x.bib == published_key %} class="publishedCurrent" aria-current="true"{% endif %}><td>{{x.rank|default_if_none:"—"}}</td><td>{{x.bib}}</td><td>{{x.name}}</td><td>{{x.unit}}</td><td>{{x.score|default_if_none:"—"}}</td></tr>{% endfor %}</tbody>
+      </table></div>{{ranking_note}}
+    </section>
+  </div>
+</section>

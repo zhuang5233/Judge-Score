@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>本场资料与规则</title>{% include "competition/parts/styles.html" %}</head><body>
+<div class="app host horizontalHost">{% include "competition/parts/sidebar.html" %}<main><div class="topbar"><div><a href="/?page=library">赛事库</a>　›　<strong>{% firstof event.title saved.title "新建比赛" %}</strong></div></div>
+<div class="workspace"><form method="post" id="builder" data-kind="{{event.kind}}" data-method="{{event.format_name}}" {% if saved %}action="/setup/draft/{{saved.pk}}/"{% endif %} novalidate>{% csrf_token %}<input type="hidden" name="origin" value="{{origin}}">{% if origin %}<p>规则复制自 {{origin}}</p>{% endif %}<input type="hidden" name="revision" value="{{revision}}"><input type="hidden" name="group_plan"><input type="hidden" name="wizard_step" value="{% firstof wizard_step 0 %}">{{plan|json_script:"initial-groups"}}
+<div class="steps" aria-label="建赛步骤"><button type="button" data-step="0"><b>1</b>赛事信息</button><button type="button" data-step="1"><b>2</b>项目与赛制</button><button type="button" data-step="2"><b>3</b>核对与保存</button></div>
+<section data-panel="0" class="card"><header><h2>{% if event.meeting_id %}{{event.meeting.title}} · 比赛资料{% else %}赛事基本信息{% endif %}</h2>{% if event.meeting_id %}<a href="/meet/{{event.meeting_id}}/">返回赛事与场地</a>{% endif %}</header><div class="editFields">{{form.as_div}}</div></section>
+<section data-panel="1" class="card"><header><h2>项目与赛制</h2></header>
+<div class="hostGroupControls">
+<label>赛制<select id="kind"><option value="AE">个人</option><option value="AET">混合团体</option><option value="AES">双人同步</option></select></label>
+<label>单项<select id="sex"><option>男子</option><option>女子</option></select></label>
+<label>组别<select id="age"><option value="">不设组别</option><option>成年组</option><option>青年组</option></select></label></div>
+<div class="hostGroupControls"><label>预赛轮数<input type="number" min="0" max="32" value="2" id="preCount"></label>
+<label>预赛晋级办法<select id="preMode"><option value="each">每轮分别取前 N 名</option><option value="best">同一阶段多跳取优</option><option value="sum">各轮成绩相加取前 N 名</option></select></label>
+<label>后续预赛出场<select id="repeatQualified"><option value="">仅未入围者出场</option><option value="all">全员出场，已入围者不占名额</option></select></label>
+<label>预赛晋级名额<input type="number" min="1" value="6" id="preQuota"></label></div>
+<div class="hostGroupControls"><label>决赛轮数<input type="number" min="1" max="32" value="2" id="finalCount"></label>
+<label>每轮决赛晋级名额<input type="number" min="1" value="6" id="finalQuota"></label>
+<button type="button" class="btn primary" id="addGroup">生成本项轮次</button></div>
+<p id="schedule-feedback" role="status"></p><ul id="groups"></ul></section>
+{% for title,fs in groups %}
+<section data-panel="{% if fs.prefix == 'rules' %}1{% else %}0{% endif %}" class="card group" data-prefix="{{fs.prefix}}">
+<header><h2>{% if fs.prefix == 'rules' %}轮次与竞赛设置{% else %}{{title}}{% endif %}</h2>{% if fs.prefix != 'rules' %}<button type="button" class="btn add">新增</button>{% endif %}</header>{{fs.management_form}}{{fs.non_form_errors}}
+{% if fs.prefix == 'rules' %}
+<div id="shared-conditions"></div><div class="rows">{% for f in fs %}{% include "competition/parts/setup_round.html" %}{% endfor %}</div>
+<template>{% include "competition/parts/setup_round.html" with f=fs.empty_form %}</template>
+{% else %}<div class="rows">{% for f in fs %}<fieldset class="editFields">{{f.as_div}}</fieldset>{% endfor %}</div><template><fieldset class="editFields">{{fs.empty_form.as_div}}</fieldset></template>{% endif %}
+</section>{% endfor %}
+<section data-panel="2" class="card"><header><h2>核对比赛规则</h2></header><h3 id="event-summary"></h3><ul id="summary"></ul>{% if event.pk %}<label>修订备注（选填） <input name="rule_reason" value="{{rule_reason}}" maxlength="300"></label>{% endif %}{% if changes %}<table><tr><th>影响轮次</th><th>实际变更</th><th>已登记出场</th></tr>{% for label,fields,count in changes %}<tr><td>{{label}}</td><td>{{fields|join:" ／ "}}</td><td>{{count}}</td></tr>{% endfor %}</table><input type="hidden" name="accept" value="{{confirmation}}">{% endif %}</section>
+{% if group_error %}<p role="alert" class="errorlist">{{group_error}}</p>{% endif %}
+<div class="setupActions"><button type="button" id="back" class="btn">上一步</button>{% if not event.pk %}<button class="btn" name="op" value="draft">保存草稿</button>{% endif %}<button id="forward" type="button" class="btn primary">下一步</button><button id="finish" class="btn primary" name="op" value="save">{% if event.pk %}保存本场资料{% else %}校验规则并完成建赛{% endif %}</button></div></form></div></main></div>
+{% load assets %}<script src="{% versioned_static 'competition/setup.js' %}"></script></body></html>

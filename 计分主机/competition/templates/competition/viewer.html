@@ -1,0 +1,5 @@
+{% load assets %}<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{r}} · 同步回放</title><link rel="stylesheet" href="{% versioned_static 'competition/fis-theme.css' %}"><link rel="stylesheet" href="{% versioned_static 'competition/terminal-replay.css' %}"></head>
+<body class="replayViewerPage{% if embedded %} replayEmbedded{% endif %}" data-replay-viewer data-storage-key="ae-replay-{{request.user.pk}}-{{r.event_id}}" data-prefix="{{request.terminal_prefix}}" data-round="{{r.pk}}" data-embedded="{% if embedded %}1{% else %}0{% endif %}">
+{% if not embedded %}<header class="replayReturnBar"><div><strong>视频回放</strong><span>{{r.group}} · {{r.name}}</span></div><a href="{{return_url}}" data-replay-return>{{return_label}}</a></header>{% endif %}
+<iframe src="{{url}}" allow="autoplay; fullscreen" title="裁判同步回放" referrerpolicy="same-origin"></iframe>
+<script src="{% versioned_static 'competition/terminal-replay.js' %}" defer></script></body></html>

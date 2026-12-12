@@ -1,0 +1,1 @@
+{% if members %}<h2>正选与替补名单</h2><table><thead><tr><th>队号</th><th>报队单位</th><th>位置</th><th>号码</th><th>姓名</th><th>性别</th><th>实际单位</th></tr></thead>{% for m in members %}<tr><td>{{m.team}}</td><td>{{m.owner}}</td><td>{{m.slot}}</td><td>{{m.bib}}</td><td>{{m.name}}</td><td>{{m.gender}}</td><td>{{m.unit}}</td></tr>{% endfor %}</table>{% endif %}

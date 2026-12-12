@@ -1,0 +1,13 @@
+{% if job == "管理员" %}
+<form class="declarationEdit" data-registered="{{a.edit_category}}" data-source="{{selection.dd_table}}" method="post" action="/attempt/{{a.pk}}/">
+{% csrf_token %}<input type="hidden" name="revision" value="{{a.revision}}"><input type="hidden" name="dd_mode" value="keep"><input type="hidden" name="dd_for" value="{{a.code}}">
+<div class="declarationFields{% if not a.edit_category %} hasCategory{% endif %}{% if selection.discipline == 'AES' %} pairedFields{% endif %}">
+<label>动作代码<input name="code" list="declarationCodes" value="{{a.code}}" required autocomplete="off"></label>
+{% if not a.edit_category %}<label>DD 栏别<select name="dd_category"><option value="">请选择</option><option value="M">男子</option><option value="F">女子</option></select></label>{% endif %}
+<label>DD<input name="dd" value="{{a.dd|default_if_none:''}}" type="number" step=".0001" min=".0001" max="99.9999" required></label>
+<label>台号<input name="ramp" value="{{a.ramp}}" required></label>
+{% if selection.discipline == "AES" %}<label>右侧台号<input name="right_ramp" value="{{a.right_ramp}}"></label>{% endif %}
+</div>
+<div class="declarationFooter"><span hidden role="status"></span><button class="btn" name="op" value="{% if a.start_snapshot or a.status != '就绪' and a.status != '收分中' %}correct_declaration{% else %}edit{% endif %}">保存申报</button></div>
+</form>
+{% endif %}

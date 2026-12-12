@@ -1,0 +1,8 @@
+{% load l10n %}<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>证书套打</title><style>
+@font-face{font-family:CertificateSerif;src:url('{{font_url}}') format('opentype');font-weight:400 700}
+@page{size:{{layout.width|unlocalize}}mm {{layout.height|unlocalize}}mm;margin:0}
+*{box-sizing:border-box}html,body{margin:0;padding:0;background:white;color:black;font-family:CertificateSerif,serif}
+.certificateSheet{position:relative;width:{{layout.width|unlocalize}}mm;height:{{layout.height|unlocalize}}mm;break-after:page}
+.certificateSheet:last-child{break-after:auto}.certificateValue{position:absolute;display:flex;align-items:center;line-height:1.2;white-space:pre;margin:0;padding:0;border:0}
+@media print{html,body{width:{{layout.width|unlocalize}}mm}body{print-color-adjust:exact}}
+</style></head><body>{% for page in pages %}<section class="certificateSheet">{% for field in page %}<div class="certificateValue" data-label="{{field.label}}" style="left:{{field.x|unlocalize}}mm;top:{{field.y|unlocalize}}mm;width:{{field.width|unlocalize}}mm;height:{{field.height|unlocalize}}mm;font-size:{{field.font_size|unlocalize}}pt;font-weight:{% if field.bold %}700{% else %}400{% endif %};justify-content:{{field.justify}}"><span>{{field.value}}</span></div>{% endfor %}</section>{% endfor %}</body></html>

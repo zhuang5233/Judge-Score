@@ -1,0 +1,8 @@
+<span class="tag roundPhase" data-state="{% if not round_is_live %}browsing{% elif selection.paused %}paused{% elif selection.phase == '开始' %}running{% else %}ready{% endif %}">{% if not round_is_live %}浏览中{% elif selection.paused %}暂停{% elif selection.phase == "开始" %}进行中{% elif selection.phase == "完赛" %}已完赛{% else %}准备{% endif %}</span>
+{% if job == "管理员" %}<div class="roundActions">
+{% if not round_is_live and selection.event.meeting.live_round %}<a class="btn" href="/?page=desk&amp;round={{selection.event.meeting.live_round}}">返回现场</a>{% elif request.GET.replay %}<a class="btn" href="/?page=desk&amp;round={{selection.pk}}">返回现场</a>{% endif %}
+{% if selection.phase == "开始" or not round_is_live %}<form action="/round/{{selection.pk}}/control/" method="post">{% csrf_token %}<button class="btn" name="op" value="prepare">准备</button></form>{% endif %}
+{% if selection.phase == "完赛" %}<a class="btn primary" href="/?page=rank&amp;round={{selection.pk}}">晋级</a>
+{% elif selection.phase == "开始" and round_is_live %}{% if active or next_up %}<form action="/attempt/{% firstof active.pk next_up.pk %}/" method="post">{% csrf_token %}<button class="btn primary" name="op" value="{% if selection.paused %}resume{% else %}pause{% endif %}">{% if selection.paused %}恢复{% else %}暂停{% endif %}</button></form>{% endif %}
+{% else %}<form action="/round/{{selection.pk}}/control/" method="post">{% csrf_token %}<button class="btn primary" name="op" value="start" {% if not starts %}disabled{% endif %}>开始</button></form>{% endif %}
+</div>{% endif %}

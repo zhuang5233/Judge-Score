@@ -1,0 +1,7 @@
+<nav class="deskQueue" aria-label="出场队列"><header><h2>出场</h2><span>{{starts|length}} 跳</span></header>
+<div class="startList"><ul class="queueList">
+{% for a in starts %}{% if selection.jumps > 1 %}{% ifchanged a.jump %}<li class="queueGroupTitle">第 {{a.jump}} 跳</li>{% endifchanged %}{% endif %}<li data-start-id="{{a.pk}}" class="{% if a == active %}onStart{% endif %}{% if a == control_attempt %} selectedAttempt{% endif %}">
+<div class="queueMain"><a class="queueAthlete" data-inspect="{{a.pk}}" href="?round={{selection.pk}}&amp;inspect={{a.pk}}#jumpControl" {% if a == control_attempt %}aria-current="true"{% endif %}><span class="queueName"><b>{{a.bib}}</b><strong>{{a.name}}</strong></span></a>
+<div class="queueRecording"><a class="queueReplay" data-replay-name="{{a.bib}} {{a.name}}" aria-label="{{a.bib}} {{a.name}}，录像回放" title="回放／补取" href="?round={{selection.pk}}&amp;replay={{a.pk}}#recorder">{% include "competition/parts/VideoCamera.html" %}<span data-attempt="{{a.pk}}">—</span></a></div></div>{% if a.previous_tries %}<details class="queuePrevious"><summary>原跳记录</summary>{% for old in a.previous_tries %}<p><a href="?round={{selection.pk}}&amp;replay={{old.pk}}#recorder">原跳 #{{old.pk}}　<span data-attempt="{{old.pk}}">—</span></a>　{{old.scorecard_set.all|length}} 份分卡</p>{% endfor %}</details>{% endif %}
+</li>{% empty %}<li class="queueEmpty">暂无出场记录</li>{% endfor %}
+</ul></div></nav>

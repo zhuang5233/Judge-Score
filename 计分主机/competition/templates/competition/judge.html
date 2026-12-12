@@ -1,0 +1,112 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{{job}} · 评分席</title>
+{% include "competition/parts/styles.html" %}
+<main class="judgeDesk" data-terminal-live data-prefix="{{request.terminal_prefix}}" data-round="{{selection.pk}}" data-cursor="{{cursor}}" data-operator="{{request.user.pk}}" data-role="{{job}}" data-rejoin="{{rejoin_url}}" data-connection="network">
+<header class="judgeTop"><span>{{selection.event.title}}</span><div><span>{{selection.group}} · {{selection.name}}</span><span class="phase">{{selection.phase}}</span>{% if replay_url %}<a href="{{replay_url}}" class="btn" data-replay-open>视频回放</a>{% endif %}</div></header>
+<div class="judgeLayout">
+<section class="judgeScores">
+{% if not scoring_open %}<p class="judgeWaiting">{% if selection.phase == "准备" %}准备阶段 · 本席只读{% elif not enabled %}本轮未设置本席{% elif selection.paused %}本轮暂停{% else %}等待控制台选择选手{% endif %}</p>{% else %}
+<form id="card" method="post" action="{{request.terminal_prefix}}/attempt/{{active.pk}}/" data-prefix="{{request.terminal_prefix}}" data-rejoin="{{rejoin_url}}">
+<input type="hidden" name="operator" value="{{request.user.pk}}">
+{% csrf_token %}<input type="hidden" name="op" value="card"><input type="hidden" name="seat" value="{{seat}}"><input type="hidden" name="reason" value="本席提交"><input type="hidden" name="card_before" value="{{card_before}}">
+<div class="judgeFields">{% for label,maximum,step,value in score_fields %}
+<div class="judgeField{% if forloop.first %} currentField{% endif %}"><label for="score-{{forloop.counter}}">{{label}}<small>最高 {{maximum}} 分{% if step == "0.5" %} · 每档 0.5{% endif %}</small></label>
+<div class="scorePair"><input id="score-{{forloop.counter}}" name="part" type="text" inputmode="none" readonly autocomplete="off" aria-required="true" data-max="{{maximum}}" data-step="{{step}}" value="{{value}}" aria-label="{{label}}" placeholder="0.0"><div class="loggedScore"><span>主机已接收</span><strong>{% if value != "" %}{{value|floatformat:1}}{% else %}—{% endif %}</strong></div></div>
+</div>{% endfor %}</div>
+<div class="judgeTotal"><span>输入小计</span><div><output id="sum">—</output><small> / 10</small></div></div>
+<button class="btn primary wide judgeConfirm" type="submit">确认提交</button><p id="receipt" role="status">{% if receipt %}主机已收分卡 · 可修改后再次提交{% endif %}</p>
+
+</form>{% endif %}
+</section>
+<section class="competitorPanel">
+<div class="competitorBand"><div class="startIdentity"><span>出场 <strong>{{active.sequence|default:"—"}}</strong></span><span>号码 <strong>{{active.bib|default:"—"}}</strong></span></div><div class="competitorName"><h1>{{active.name|default:"等待选手出场"}}</h1><span>{{active.unit}}</span></div></div>
+<div class="jumpIdentity"><span class="jumpCaption">动作代码 <span>Jump Code</span></span><strong>{{active.code|default:"—"}}</strong>{% if active %}<div class="jumpDetails"><div><span>难度系数</span><b>{{active.dd}}</b></div><div><span>当前跳次</span><b>第 {{active.jump}} 跳</b></div><div><span>台号</span><b>{{active.ramp}}{% if active.right_ramp %} ／ {{active.right_ramp}}{% endif %}</b></div></div>{% endif %}{% if subject %}<p>{{subject}}</p>{% endif %}</div>
+{% if scoring_open %}
+<section class="judgeKeyboard"><header><strong>数字键盘</strong><span id="keyTarget">{{score_fields.0.0}}</span></header>
+<div class="keypad" aria-label="触屏数字键盘">{% for n in "123456789" %}<button type="button" data-key="{{n}}">{{n}}</button>{% endfor %}<button type="button" data-key="clear">清空</button><button type="button" data-key="0">0</button><button type="button" data-key="back">退格</button></div></section>{% endif %}
+<footer class="judgeSeat" aria-label="{{job}} · {{request.user.first_name}}"><div><strong>{{job}}</strong><span>{{request.user.first_name}}</span></div><p id="network" role="status">正在连接计分主机</p></footer>
+</section>
+</div></main>{% include "competition/parts/terminal_replay.html" %}
+<script>
+const key="ae-card-{{request.user.pk}}-{{selection.pk}}-{{active.pk}}-{{seat}}-"+{{card_before|safe}};
+const form=document.getElementById("card");
+if(form){
+ const inputs=Array.from(form.querySelectorAll("[name=part]"));
+ inputs.forEach(input=>{if(input.value!=="")input.value=Number(input.value).toFixed(1)});
+ let current=inputs[0],replace=true;
+ function valid(input){
+   const units=Math.round(Number(input.value)*10),step=Math.round(Number(input.dataset.step)*10);
+   return /^\d\.\d$/.test(input.value)&&units<=Number(input.dataset.max)*10&&units%step===0;
+ }
+ function update(){
+   inputs.forEach(input=>input.setCustomValidity(valid(input)?"":"请核对分值范围和档位"));
+   document.getElementById("sum").value=inputs.every(valid)?inputs.reduce((n,i)=>n+Number(i.value),0).toFixed(1):"—";
+ }
+ function save(){update();try{sessionStorage.setItem(key,JSON.stringify(inputs.map(i=>i.value)))}catch{}}
+ function format(input){
+   let digits=input.value.replace(/\D/g,"");
+   if(digits.length>2)digits=digits.replace(/^0+/,"");
+   input.value=digits? (Number(digits)/10).toFixed(1):"";
+ }
+ function press(key){
+   const selected=current.selectionStart!==current.selectionEnd;
+   const raw=replace||selected||current.value===""?"":String(Math.round(Number(current.value)*10));
+   current.value=key==="clear"?"":key==="back"?raw.slice(0,-1):raw+key;
+   current.dispatchEvent(new Event("input",{bubbles:true}));
+ }
+ inputs.forEach(input=>{
+   input.addEventListener("focus",()=>{
+     current.closest(".judgeField").classList.remove("currentField");
+     current=input;
+     current.closest(".judgeField").classList.add("currentField");
+     document.getElementById("keyTarget").textContent=input.getAttribute("aria-label");
+     replace=true;
+     input.select();
+   });
+   input.addEventListener("input",()=>{format(input);replace=false;save();document.getElementById("receipt").textContent="分值已修改，待确认提交"});
+   input.addEventListener("keydown",e=>{
+     if(e.ctrlKey||e.metaKey||e.altKey)return;
+     if(/^\d$/.test(e.key)){e.preventDefault();press(e.key)}
+     if(e.key==="Backspace"||e.key==="Delete"){e.preventDefault();press(e.key==="Delete"?"clear":"back")}
+     if(e.key==="Enter"){
+       e.preventDefault();
+       if(inputs.indexOf(input)<inputs.length-1)inputs[inputs.indexOf(input)+1].focus();
+       else form.requestSubmit();
+     }});
+ });
+ document.querySelector(".judgeKeyboard .keypad").addEventListener("click",e=>{
+   const button=e.target.closest("[data-key]");if(!button)return;
+   press(button.dataset.key);
+ });
+ try{
+   const draft=JSON.parse(sessionStorage.getItem(key));
+   if(Array.isArray(draft)&&draft.length===inputs.length)inputs.forEach((input,i)=>{if(typeof draft[i]==="string")input.value=draft[i]});
+ }catch{}
+ update();
+ form.addEventListener("submit",async e=>{
+   e.preventDefault();
+   const button=form.querySelector("[type=submit]"),receipt=document.getElementById("receipt");
+   if(button.disabled)return;
+   const invalid=inputs.find(input=>!valid(input));
+   if(invalid){receipt.textContent="请核对"+invalid.getAttribute("aria-label")+"的分值范围和档位";FormFeedback.show(receipt.textContent,invalid);return}
+   button.disabled=true;
+   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);
+   receipt.textContent="正在提交，请稍候";
+   try{
+     const response=await fetch(form.dataset.prefix+"/terminal-session/",{cache:"no-store",credentials:"same-origin",signal:controller.signal});
+     const state=await response.json();
+     if(!response.ok||String(state.operator)!==form.elements.operator.value){
+       receipt.textContent="浏览器岗位已切换或失效，请重新进入 {{job}} 后提交";
+       if(!document.querySelector(".rejoinSeat")){
+         const link=document.createElement("a");link.className="btn rejoinSeat";
+         link.href=form.dataset.rejoin;link.textContent="重新进入 {{job}}";receipt.after(link);
+       }
+       return;
+     }
+     form.elements.csrfmiddlewaretoken.value=state.csrf;
+     if(await FormFeedback.submit(form,button)===false)receipt.textContent="未保存，当前输入已保留";
+   }catch{
+     receipt.textContent="未连接到计分主机，输入已保留，请重试";FormFeedback.show(receipt.textContent,button);
+   }finally{clearTimeout(timeout);button.disabled=false}
+ });
+}
+</script>{% load assets %}<script src="{% versioned_static 'competition/terminal-live.js' %}" defer></script></html>

@@ -1,0 +1,3 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>{{team_label}} · 动作申报</title>{% include "competition/parts/styles.html" %}<main class="workspace"><div class="topbar"><strong>{{team_label}}</strong><span>{{r.event.title}} · {{r.group}}</span></div>
+<section class="card"><form method="get"><label>轮次 <select aria-label="轮次" name="round" onchange="this.form.submit()">{% for s in declaration_rounds %}<option value="{{s.pk}}" {% if s.pk == r.pk %}selected{% endif %}>{{s.name}}</option>{% endfor %}</select></label></form>
+{% include "competition/parts/declaration_grid.html" %}</section></main></html>

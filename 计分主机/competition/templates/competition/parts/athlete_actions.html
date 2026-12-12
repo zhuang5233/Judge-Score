@@ -1,0 +1,2 @@
+<a href="/round/{{selection.pk}}/{{segment}}/{{id}}/">修改</a>
+<form style="display:inline" method="post" action="/round/{{selection.pk}}/{{segment}}/{{id}}/delete/" onsubmit="return confirm('从当前小项删除这名运动员？')">{% csrf_token %}<input type="hidden" name="revision" value="{{rev}}"><button>删除</button></form>

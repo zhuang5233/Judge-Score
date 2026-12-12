@@ -1,0 +1,85 @@
+.host main,.host .stack{min-width:0}.host .profile{display:flex;align-items:center;gap:.6rem;font-size:13px}.host .card{overflow:auto}.host .card form:not(nav form){display:flex;gap:6px;align-items:center;flex-wrap:wrap}.host summary{cursor:pointer}.host .card button:not(.pending,.received),.host input,.host select{background:#fff;border:1px solid var(--line);border-radius:3px;padding:6px 8px;color:var(--ink)}.host details[open]>form{padding:8px 0}.host .replayFrame{width:100%;height:560px;background:white;border:0}.host a{color:var(--deep)}.host .btn.primary{color:white}.host .deskRound details[open]{max-width:300px}.host .startList td{white-space:normal}.host .card+.card{margin-top:12px}.host .deskRound select{max-width:100%}.host .topbar #updates{font-size:12px}.host .roundbar>form{margin:0}
+.hostSetup{max-width:1280px;margin:auto}.hostSetup .card{margin:12px 0}.editFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;border:0;border-bottom:1px solid var(--line);padding:16px 0}.editFields label{display:block;color:var(--soft);font-size:13px}.editFields input:not([type=checkbox]),.editFields select{width:100%;padding:7px}.editFields div:has(>input[type=hidden]:only-child){display:none}.setupActions{position:sticky;bottom:0;padding:12px;background:white;text-align:right}.errorlist{color:#a72828}
+.startList td small{display:block;color:var(--soft);margin-top:2px}.host dialog{max-width:min(460px,94vw);border:1px solid var(--line);padding:22px;color:var(--ink)}.host dialog::backdrop{background:#010f2e80}.host dialog form{display:grid!important}.host .startList td form{display:inline-flex}.host .startList td details[open] form{display:grid}
+#builder [hidden]{display:none!important}
+#builder .steps,#builder .card{margin-bottom:14px}
+#builder .hostGroupControls,#builder .setupActions{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+#builder .hostGroupControls label{display:grid;gap:4px}
+#builder li{margin:.65em 0}
+.libraryTools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.hostLibrary small{display:block;color:#475569}.hostLibrary .inlineForm{display:inline}
+.libraryTools [hidden]{display:none!important}
+.hostLogin{width:min(370px,92vw);margin:12vh auto}.hostLogin .brand{background:#081d44;padding:18px 20px;color:white}.hostLogin form,.hostLogin label{display:grid;gap:8px}.hostLogin form{gap:18px}.hostLogin input{padding:9px;border:1px solid var(--line)}
+.host .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+
+#builder .hostGroupControls + .hostGroupControls { margin-top: 14px }
+#builder .scheduleRound { margin: 16px 0; padding: 12px 16px; border: 1px solid var(--line) }
+#builder .scheduleRound legend { padding: 0 6px; font-weight: 700 }
+#builder .ruleOptions, #builder .officialChoices { margin-top: 12px }
+#builder .panel-options { display: flex; gap: 8px 16px; flex-wrap: wrap; margin: 7px 0 }
+#builder [hidden] { display: none }
+
+.teamGrid input {width:7.5em;min-width:4.5em}
+.teamGrid input[name=ramp],.teamGrid input[name=right_ramp]{width:5em}
+.teamGrid input[name=dd]{width:6.8em}
+.teamGrid th[scope=row]{white-space:nowrap;text-align:left}
+.teamGrid td,.teamGrid th{vertical-align:middle}
+
+/* Field scoring uses the same navy, gold, and neutral surfaces as the console. */
+.judgeDesk {max-width:1320px; margin:auto; padding:20px clamp(12px,3vw,40px); color:var(--ink)}
+.judgeTop, .judgeTop>div, .judgeSeat, .judgeSeat>div, .judgeTotal, .judgeKeyboard header,
+.judgeField label {display:flex; align-items:center; justify-content:space-between; gap:12px}
+.judgeTop {flex-wrap:wrap;padding:12px 18px; background:var(--deep); color:white; border-radius:5px}
+.judgeTop>span {min-width:0;overflow-wrap:anywhere;font-size:17px;font-weight:600}
+.judgeTop>div {flex-wrap:wrap;min-width:0}
+.judgeTop .phase {color:var(--lime); font-weight:650}
+.judgeTop .btn {min-height:36px; background:white; color:var(--deep); text-decoration:none}
+.judgeLayout {display:grid; grid-template-columns:minmax(0,1.08fr) minmax(0,1fr); gap:20px; margin-top:20px; align-items:start}
+.judgeScores, .competitorPanel {min-width:0}
+.judgeFields {display:grid; gap:12px}
+.judgeField, .judgeKeyboard, .judgeWaiting, .judgeTotal {background:white; border:1px solid var(--line); border-radius:5px}
+.judgeField {padding:13px 18px; border-left:4px solid var(--line)}
+.judgeField.currentField {border-left-color:var(--deep);background:var(--fis-page)}
+.judgeField.currentField label {color:var(--deep)}
+.judgeField:focus-within {outline:2px solid var(--deep);outline-offset:2px}
+.judgeField label {margin-bottom:8px; font-size:17px; font-weight:650}
+.judgeField small, .loggedScore span, .jumpDetails span, .judgeScores #receipt, .judgeSeat p {font-size:12px; color:var(--soft);font-weight:400}
+.scorePair {display:grid; grid-template-columns:minmax(0,1fr) minmax(100px,.7fr); align-items:center; gap:12px}
+.scorePair input {min-width:0; width:100%; height:62px; background:var(--cream); border:1px solid var(--line); border-radius:3px; color:var(--ink); text-align:center; font-size:36px; font-weight:700}
+.loggedScore {display:grid; justify-items:center; gap:2px}
+.loggedScore strong {font-size:36px; line-height:1.15; color:var(--deep)}
+.judgeTotal {margin:12px 0; padding:8px 18px; font-weight:650}
+.judgeTotal output {font-size:30px}.judgeTotal small {color:var(--soft)}
+.judgeDesk .judgeConfirm {width:100%; min-height:48px; background:var(--deep); color:white; font-size:17px}
+.judgeScores #receipt {text-align:center;min-height:40px;margin:8px 0 0;line-height:1.5;overflow-wrap:anywhere}
+.competitorPanel {display:grid; gap:12px}
+.competitorBand {display:flex;align-items:center;gap:18px;background:var(--deep);color:white;border-radius:5px;padding:16px 20px}
+.startIdentity {display:grid;flex-shrink:0;gap:4px;padding-right:14px;border-right:1px solid #ffffff50;font-size:13px}
+.startIdentity strong {color:var(--lime);font-size:19px}.competitorName {min-width:0}.competitorName h1 {margin:0;font-size:26px;line-height:1.3;overflow-wrap:anywhere}.competitorName>span {display:block;margin-top:4px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+.jumpIdentity {background:white;border:1px solid var(--line);border-radius:5px;padding:14px 20px}
+.jumpCaption {color:var(--soft);font-size:13px}.jumpCaption span {margin-left:6px}
+.jumpIdentity>strong {display:block;font-size:clamp(30px,3vw,46px);line-height:1.15;margin:4px 0 12px;overflow-wrap:anywhere}
+.jumpDetails {display:flex;flex-wrap:wrap;gap:8px 20px}.jumpDetails b {margin-left:6px}
+.judgeKeyboard {padding:14px}.judgeKeyboard header {margin-bottom:10px}.judgeKeyboard header span {color:var(--ink);border-bottom:3px solid var(--lime);font-size:14px}
+.judgeKeyboard .keypad {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.judgeKeyboard .keypad button {min-height:56px;min-width:0;font-weight:650;font-size:20px;color:var(--ink);background:var(--cream);border:1px solid var(--line);border-radius:3px}
+.judgeKeyboard .keypad button[data-key=clear],.judgeKeyboard .keypad button[data-key=back]{background:white;font-size:14px}
+.judgeSeat {padding:0 4px;font-size:14px}.judgeWaiting {margin:0;padding:24px}
+.judgeDesk button,.judgeDesk a {transition:transform 140ms,opacity 140ms}
+.judgeDesk button:active,.judgeDesk a:active {transform:scale(.97)}
+.judgeLayout {animation:judgeAppear 180ms ease-out}
+@keyframes judgeAppear {from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:700px){
+ .judgeDesk{padding:10px}.judgeTop{flex-wrap:wrap;padding:10px}.judgeTop>div{flex-wrap:wrap}.judgeTop .btn{min-height:44px}
+ .judgeLayout{grid-template-columns:minmax(0,1fr) minmax(144px,.8fr);gap:10px;margin-top:12px}
+ .competitorPanel{display:contents}.competitorBand,.jumpIdentity,.judgeSeat{grid-column:1/-1}
+ .competitorBand{grid-row:1}.jumpIdentity{grid-row:2}.judgeScores{grid-row:3;grid-column:1}
+ .judgeKeyboard{grid-row:3;grid-column:2;position:sticky;top:8px;padding:3px}.judgeKeyboard header{flex-wrap:wrap;gap:3px;padding:5px}
+ .judgeKeyboard .keypad{gap:4px}.judgeKeyboard .keypad button{min-height:44px;padding:3px}
+ .judgeField{padding:8px}.judgeField label{display:grid;gap:2px;font-size:15px}.scorePair{grid-template-columns:1fr;gap:8px}
+ .scorePair input{height:44px;font-size:25px}.loggedScore{display:flex;justify-content:space-between}.loggedScore strong{font-size:20px}
+ .judgeTotal{padding:6px;gap:4px;font-size:14px}.judgeTotal output{font-size:22px}.judgeSeat{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){.judgeLayout{animation:none}.judgeDesk button,.judgeDesk a{transition:none}}
+
+.hostLogin .brand>img{display:block;width:228px;height:76px;object-fit:contain;filter:brightness(0) invert(1)}

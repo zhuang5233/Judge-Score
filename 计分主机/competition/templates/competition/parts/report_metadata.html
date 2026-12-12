@@ -1,0 +1,15 @@
+{% if officials or course %}
+<div class="meta"><table class="metaColumns"><tbody><tr><td class="people">
+{% regroup officials by category as categories %}
+{% for category in categories %}{% if category.grouper != '评分裁判' %}
+<h3>{{category.grouper}}</h3><table class="officialsTable"><colgroup><col style="width:44%"><col style="width:44%"><col style="width:12%"></colgroup><tbody>{% for person in category.list %}<tr><td>{{person.position}}</td><td>{{person.name}}</td><td>{{person.unit}}</td></tr>{% endfor %}</tbody></table>
+{% endif %}{% endfor %}
+</td><td class="technical">
+{% if course %}<h3>场地技术数据</h3><table class="courseTable"><colgroup><col style="width:44%"><col style="width:22%"><col style="width:17%"><col style="width:17%"></colgroup><thead><tr><th class="name">区段／台号</th><th class="num">距离</th><th class="num">高度</th><th class="num">坡度</th></tr></thead><tbody>{% for item in course %}<tr><td>{{item.section}}</td><td class="num">{% if item.length != None %}{{item.length}}m{% endif %}</td><td class="num">{% if item.height != None %}{{item.height}}m{% endif %}</td><td class="num">{% if item.slope != None %}{{item.slope}}°{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
+{% for category in categories %}{% if category.grouper == '评分裁判' %}
+<h3>{{category.grouper}}</h3><table class="officialsTable"><colgroup><col style="width:22%"><col style="width:44%"><col style="width:34%"></colgroup><tbody>{% for person in category.list %}<tr><td>{{person.position}}</td><td>{{person.name}}</td><td>{{person.unit}}</td></tr>{% endfor %}</tbody></table>
+{% endif %}{% endfor %}
+</td></tr></tbody></table></div>
+{% endif %}
+{% if weather or air != None or snow != None or wind != None %}<div class="conditions"><b>比赛条件：</b><table><tbody><tr><td>{{weather}}</td>{% if snow != None %}<td><b>雪温</b> {{snow}}℃</td>{% endif %}{% if air != None %}<td><b>气温</b> {{air}}℃</td>{% endif %}{% if wind != None %}<td><b>风速</b> {{wind}}m/s {{wind_direction}}</td>{% elif wind_direction %}<td>{{wind_direction}}</td>{% endif %}</tr></tbody></table></div>{% endif %}
+{% if kind != 'start' %}<div class="legend"><b>图例：</b><table><colgroup><col style="width:25%"><col style="width:25%"><col style="width:25%"><col style="width:25%"></colgroup><tbody>{% for code,meaning in abbreviations %}{% if forloop.counter0|divisibleby:4 %}<tr>{% endif %}<td><b>{{code}}</b>　{{meaning}}</td>{% if forloop.counter|divisibleby:4 or forloop.last %}</tr>{% endif %}{% endfor %}</tbody></table></div>{% endif %}

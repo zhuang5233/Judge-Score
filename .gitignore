@@ -1,0 +1,63 @@
+# Local machine and editor state
+.DS_Store
+.codex/
+.playwright-cli/
+.idea/
+.vscode/
+*.log
+
+# Python and Node dependencies and build output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+node_modules/
+dist/
+build/
+offline_wheels/
+wheels/
+*.egg-info/
+
+# Credentials and local settings
+.env
+.env.*
+!.env.example
+service.env
+secret
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Competition data, recordings, archives and generated verification output
+赛事回放数据/
+场次录像/
+backups/
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.dump
+*.sql
+*.aeb
+*.aer
+*.mp4
+*.mkv
+*.mov
+*.webm
+/output/
+/outputs/
+
+# Distribution artifacts and external reference material stay local
+*.app/
+*.zip
+*.tar.gz
+*.whl
+/交付/*
+!/交付/*.md
+/参考示例/
+/obs 视频拍摄插件/
+/UI原型/打开界面原型.html
+/UI原型/界面预览/
+/UI原型/replay/mediamtx/mediamtx

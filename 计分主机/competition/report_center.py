@@ -1,0 +1,276 @@
+from collections import defaultdict
+from copy import copy,deepcopy
+from decimal import Decimal, ROUND_DOWN
+from hashlib import sha256
+from io import BytesIO
+from pathlib import Path
+import json
+import re
+
+from django.contrib.admin.views.decorators import staff_member_required
+from django.db import transaction
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect
+from django.template.loader import render_to_string
+from django.utils import timezone
+from django.utils.http import content_disposition_header
+from django.views.decorators.clickjacking import xframe_options_sameorigin
+
+from .models import Advancement, Attempt, Bulletin, Event, ReportBook, Round
+from .reports import detail_groups, sync_details
+
+KINDS={'start':'出发单','results':'分轮成绩','overall':'总成绩'}
+
+
+def number(value, places=1):
+    if value is None or value=='':return ''
+    return format(Decimal(str(value)).quantize(Decimal(1).scaleb(-places),rounding=ROUND_DOWN),f'.{places}f')
+
+
+def tie_values(standings):
+    groups=defaultdict(list)
+    for row in standings:
+        if row['score'] is not None and row['score']!='':groups[Decimal(row['score'])].append(row)
+    values={}
+    for rows in groups.values():
+        if len(rows)<2:continue
+        for index,parts in enumerate(zip(*(row['tie'] for row in rows))):
+            if len({Decimal(str(value)) for value in parts})<2:continue
+            for row,value in zip(rows,parts):
+                value=Decimal(str(value)).copy_abs()
+                values[row['bib']]=number(value,max(1,-value.as_tuple().exponent))
+            break
+    return values
+
+
+def difficulty(value):
+    text=number(value,4)
+    return text[:-1] if text and text.endswith('0') else text
+
+
+def catalog(selection):
+    rows=[]
+    rounds=list(selection.event.round_set.filter(discipline=selection.discipline).order_by('group','pk'))
+    for group in dict.fromkeys(r.group for r in rounds):
+        stages=[r for r in rounds if r.group==group]
+        terminal=next((r for r in reversed(stages) if not r.quota and not r.all_advance),None)
+        if terminal:
+            b=terminal.bulletin_set.order_by('-version').first()
+            rows.append(dict(key=f'overall:{terminal.pk}',kind='overall',label=group+' · 总成绩',round=terminal,available=bool(b and b.content.get('overall')),reason='本组尚未形成总成绩'))
+        ordered=sorted(stages,key=lambda r:('预' in r.name or 'qual' in r.name.lower(),r.pk))
+        for r in ordered:
+            b=r.bulletin_set.order_by('-version').first()
+            rows.append(dict(key=f'results:{r.pk}',kind='results',label=group+' · '+r.name,round=r,available=bool(b),reason='尚无已公布成绩'))
+        for r in stages:
+            rows.append(dict(key=f'start:{r.pk}',kind='start',label=group+' · '+r.name+'出发单',round=r,available=r.startlist_set.exists(),reason='请先确定并发布出发单'))
+    for index,item in enumerate(rows,1):item['order']=index
+    return rows
+
+
+def metadata(r):
+    officials=list((r.event.official_set.filter(roundofficial__round=r) if r.roundofficial_set.exists() else r.event.official_set.all()).values('category','position','name','unit'))
+    officials.sort(key=lambda x:({'仲裁委员会':0,'赛事官员':1,'评分裁判':2}[x['category']],x['position']))
+    return dict(officials=officials,course=list(r.event.venuemeasure_set.values('section','length','height','slope')),weather=r.weather,air=r.air_temperature,snow=r.snow_temperature,wind=r.wind_speed,wind_direction=r.wind_direction)
+
+
+def identity(row, attempts):
+    person=attempts[row['id']].registration if row.get('id') in attempts else None
+    return dict(bib=row['bib'],name=row['name'],unit=row['unit'],fis=person.fis if person else '',year=person.birth_year if person else None)
+
+
+def group_identity(rows,attempts,data):
+    person=identity(rows[0],attempts)
+    if data['discipline']=='AET':
+        person['bib']=rows[0]['team']
+        owners={m['owner'] for m in data.get('members',[]) if m['team']==rows[0]['team']}
+        if len(owners)>1 or '' in owners:raise ValueError('混团报队单位缺失或不一致')
+        if owners:person['unit']=next(iter(owners))
+    return person
+
+
+def jump(row, data):
+    result=dict(row,dd_text=difficulty(row['dd']),score=number(row['score'],2),lines=[],total='',exception=row['outcome'] if row['outcome'] not in ('','已确认') else '')
+    if data['discipline'] in ('AE','AET'):
+        detailed=detail_groups({**data,'rows':[row]})
+        if detailed:
+            for label,values,effective in detailed[0][1][:3]:
+                result['lines'].append(dict(label={'Landing':'LDG'}.get(label,label),cells=[dict(value=number(v),dropped=d) for v,d in values],effective=number(effective)))
+            result['total']=number(detailed[0][1][-1][2])
+    else:
+        detailed=sync_details({**data,'rows':[row]})
+        if detailed:
+            _,cards,base=detailed[0]
+            action=data['panel']['seats']-3
+            fields=['Air','Form','LDG','起跳','旋转','着陆','落区','滑出']
+            for index,label in enumerate(fields):
+                cells=[]
+                for card in cards:
+                    applicable=(index<3 and card['seat']<=action) or (index>=3 and card['seat']>action)
+                    cells.append(dict(value=number(card['parts'][index if index<3 else index-3][1]) if applicable else '',dropped=card.get('discarded',False)))
+                result['lines'].append(dict(label=label,cells=cells,effective=''))
+            result['total']=number(base,3)
+            result['action']=number(sum(c['total'] for c in cards if c['seat']<=action and not c.get('discarded'))/(2 if action==4 and data['panel']['method']=='half' else 1))
+            result['synchronization']=number(sum(c['total'] for c in cards if c['seat']>action))
+    return result
+
+
+def effective_rows(rows,r):
+    if r.aggregation=='sum':return rows
+    from .ranking import ranking
+    rule=copy(r);rule.aggregation='best';rule.carry_score=False;rule.result_overrides={}
+    jumps=defaultdict(list)
+    for row in rows:jumps[row['jump']].append(row)
+    def measure(group):
+        ranked=ranking(group,rule)[0]
+        return (ranked['score'] is not None,ranked['score'] if ranked['score'] is not None else Decimal('-1'),ranked['tie'])
+    return max(jumps.values(),key=measure)
+
+
+def document(r,kind):
+    if kind not in KINDS:raise ValueError('报表类型无效')
+    event=r.event
+    stamp=timezone.localtime()
+    context=dict(kind=kind,title=KINDS[kind],event=event.title,venue=event.venue,date=event.date_range,group=r.group,phase=r.name,discipline=r.discipline,start_time=timezone.localtime(r.start_time).strftime('%H:%M') if r.start_time else '',created=stamp.strftime('%Y-%m-%d %H:%M'),groups=[],starts=[],complete=False,source={},**metadata(r))
+    attempts={a.pk:a for a in Attempt.objects.filter(round=r).select_related('registration')}
+    if kind=='start':
+        edition=r.startlist_set.order_by('-version').first()
+        if not edition:raise ValueError('本轮尚未发布出发单')
+        context.update(complete=True,source=dict(type='start',id=edition.pk,version=edition.version),starts=deepcopy(edition.content['rows']))
+        by_bib={a.bib:a for a in attempts.values()}
+        for row in context['starts']:
+            a=by_bib.get(row['bib']);p=a.registration if a else None
+            row.update(fis=p.fis if p else '',year=p.birth_year if p else None,dd_text=difficulty(row['dd']) if row['dd']!='待申报' else '待申报')
+        context['count']=len({row['team'] if r.discipline=='AET' else row['bib'] for row in context['starts']})
+        context['units']=len({row['unit'] for row in context['starts']})
+        return context
+    b=r.bulletin_set.order_by('-version').first()
+    if not b:raise ValueError('本轮尚无已公布成绩')
+    data=b.content
+    context.update(source=dict(type='results',id=b.pk,version=b.version),seats=list(range(1,data.get('panel',{'seats':r.seats})['seats']+1)),complete=bool(data.get('complete')) and not Attempt.objects.filter(round=r).exclude(status='已公布').exists())
+    if kind=='overall':
+        if not data.get('overall'):raise ValueError('本组尚未形成总成绩')
+        sources={r.name:b};pending=[r];visited={r.pk}
+        while pending:
+            target=pending.pop(0)
+            for link in Advancement.objects.filter(target=target).select_related('source','bulletin'):
+                if link.source_id not in visited:
+                    sources[link.source.name]=link.bulletin;pending.append(link.source);visited.add(link.source_id)
+        for phase in dict.fromkeys(row['phase'] for row in data['overall']):
+            stage=sources[phase];stage_data=stage.content
+            stage_attempts={a.pk:a for a in Attempt.objects.filter(round=stage.round).select_related('registration')}
+            entries=[]
+            ties=tie_values(stage_data['standings'])
+            for ranked in (x for x in data['overall'] if x['phase']==phase):
+                rows=[x for x in stage_data['rows'] if (x['team'] if r.discipline=='AET' else x['bib'])==ranked['bib']]
+                if not rows:raise ValueError('总成绩缺少对应阶段的成绩明细')
+                selected=effective_rows(rows,stage.round)
+                chosen=[{**jump(x,stage_data),**{k:v for k,v in identity(x,stage_attempts).items() if k in ('fis','year')}} for x in selected]
+                person=group_identity(selected,stage_attempts,stage_data)
+                normal=next((row for row in chosen if not row['exception']),None)
+                if normal:normal['show_total']=True
+                entries.append(dict(rank=ranked['rank'],identity=person,jumps=chosen,score=number(ranked['score'],2),exception=chosen[0]['exception'],tie=ties.get(ranked['bib'],'' )))
+            context['groups'].append(dict(label=phase,entries=entries))
+        context['source']['stages']=[[v.pk,v.version] for v in sources.values()]
+    else:
+        by_unit=defaultdict(list)
+        for row in data['rows']:by_unit[row['team'] if r.discipline=='AET' else row['bib']].append(row)
+        from .ranking import ranking
+        standings=data['standings'] if 'standings' in data else ranking(data['rows'],r)
+        qualification=Advancement.objects.filter(source=r,bulletin=b,target__name=r.next_phase).first() if r.next_phase else None
+        qualified=set(qualification.units) if qualification else set()
+        ties=tie_values(standings)
+        grouped=defaultdict(list)
+        for ranked in standings:
+            rows=by_unit[ranked['bib']]
+            group=('晋级'+r.next_phase if ranked['bib'] in qualified else '未晋级') if qualification else ''
+            counted={row['id'] for row in effective_rows(rows,r)}
+            jumps=[{**jump(row,data),'counted':row['id'] in counted,**{k:v for k,v in identity(row,attempts).items() if k in ('fis','year')}} for row in rows]
+            grouped[group].append(dict(rank=ranked['rank'],identity=group_identity(rows,attempts,data),jumps=jumps,multi_jump=r.jumps>1,show_round_score=r.discipline!='AET' and (len(jumps)>1 or number(ranked['score'],2)!=jumps[0]['score']),score=number(ranked['score'],2),tie=ties.get(ranked['bib'],''),team=ranked['bib'] if r.discipline=='AET' else ''))
+        context['groups']=[dict(label=label,entries=entries) for label,entries in grouped.items()]
+    entries=[row for group in context['groups'] for row in group['entries']]
+    context['abbreviations']=[('DD','难度系数'),('J','裁判'),('LDG','着陆'),('Tie','判平值')]
+    outcomes={row['outcome'] for group in context['groups'] for entry in group['entries'] for row in entry['jumps']}
+    context['abbreviations'] += [(key,label) for key,label in [('DNS','未出发'),('DNF','未完成'),('DSQ','取消资格')] if key in outcomes]
+    context['count']=len(entries)
+    context['units']=len({row['identity']['unit'] for row in entries})
+    return context
+
+
+def render_document(context,fmt='pdf'):
+    html=render_to_string('competition/report_document.html',context)
+    if fmt=='html':return html
+    from weasyprint import HTML
+    return HTML(string=html).write_pdf()
+
+
+def file_response(payload,name):
+    response=HttpResponse(payload,content_type='application/pdf')
+    response['Content-Disposition']=content_disposition_header(False,name+'.pdf')
+    response['Cache-Control']='no-store, private'
+    return response
+
+
+def filename(event,contexts,version=None):
+    title=str(event.date)+'_'+event.title
+    scopes=list(dict.fromkeys((c['discipline'],c['group']) for c in contexts))
+    title+='_'+({'AE':'个人','AET':'混团','AES':'双人'}[scopes[0][0]]+'_'+scopes[0][1] if len(scopes)==1 else '多组')
+    title+='_'+contexts[0]['phase']+'_'+contexts[0]['title'] if len(contexts)==1 else '_成绩册'
+    title=re.sub(r'[\\/:*?"<>|\x00-\x1f]','_',title)
+    while len(title.encode('utf-8'))>205:title=title[:-1]
+    return title+(f'_v{version}' if version else '')+f'_E{event.pk}'
+
+
+@staff_member_required
+@xframe_options_sameorigin
+def output(request,pk):
+    if not request.user.is_superuser:return HttpResponse(status=403)
+    if request.method not in ('GET','POST'):return HttpResponse(status=405)
+    query=request.POST if request.method=='POST' else request.GET
+    keys=query.getlist('doc')
+    if not keys:return HttpResponse('请勾选需要输出的表单',status=400)
+    if len(set(keys))!=len(keys):return HttpResponse('表单不能重复选择',status=400)
+    publish=request.method=='POST' and query.get('op')=='publish'
+    try:
+        with transaction.atomic():
+            event=get_object_or_404(Event.objects.select_for_update() if publish else Event.objects,pk=pk)
+            contexts=[];ordered=[]
+            for index,key in enumerate(keys):
+                match=re.fullmatch(r'(start|results|overall):([1-9][0-9]*)',key)
+                if not match:raise ValueError('表单标识无效')
+                order=int(query.get('order_'+key,str(index+1)))
+                ordered.append((order,index,match.groups()))
+            for _,_,(kind,round_id) in sorted(ordered):
+                r=get_object_or_404(Round.objects.select_related('event'),pk=round_id,event=event)
+                context=document(r,kind)
+                if publish and not context['complete']:return HttpResponse(r.group+' '+r.name+' 尚未全部公布，只能预览或打印进行中成绩',status=409)
+                contexts.append(context)
+            # Rendering time is shown in the footer, but excluded from the document identity.
+            canonical=[{k:v for k,v in c.items() if k!='created'} for c in contexts]
+            markup=''.join(render_document({**c,'created':''},fmt='html') for c in contexts)
+            digest=sha256((json.dumps(canonical,default=str,sort_keys=True,ensure_ascii=False)+markup).encode()).hexdigest()
+            old=ReportBook.objects.filter(event=event,manifest__fingerprint=digest).order_by('-version').first() if publish else None
+            if old:
+                book=old;payload=bytes(old.payload)
+            else:
+                from pypdf import PdfWriter
+                writer=PdfWriter()
+                for context in contexts:writer.append(BytesIO(render_document(context)),outline_item=context['group']+' '+context['phase']+' '+context['title'])
+                result=BytesIO();writer.write(result);payload=result.getvalue()
+                if publish:
+                    last=event.reportbook_set.order_by('-version').first()
+                    version=last.version+1 if last else 1
+                    book=ReportBook.objects.create(event=event,version=version,manifest=dict(fingerprint=digest,title=filename(event,contexts),filename=filename(event,contexts,version),documents=[dict(kind=c['kind'],group=c['group'],phase=c['phase'],source=c['source']) for c in contexts]),issuer=request.user,payload=payload,sha256=sha256(payload).hexdigest())
+            if publish:
+                directory=query.get('directory',event.report_directory).strip()
+                if directory:
+                    destination=Path(directory).expanduser()
+                    if not destination.is_absolute():raise ValueError('保存地址须为主机上的绝对路径')
+                    destination.mkdir(parents=True,exist_ok=True)
+                    target=destination/(filename(event,contexts,book.version)+'.pdf')
+                    temporary=target.with_suffix('.pdf.part');temporary.write_bytes(payload);temporary.replace(target)
+                    if event.report_directory!=str(destination):
+                        event.report_directory=str(destination);event.save(update_fields=['report_directory'])
+                return redirect(f'/book/{book.pk}.pdf')
+            return file_response(payload,filename(event,contexts))
+    except (ValueError,OSError) as exc:
+        return HttpResponse(str(exc),status=400)

@@ -1,0 +1,34 @@
+{% load assets %}{% if selection and page != "certificates" %}<script src="{% versioned_static 'competition/round-updates.js' %}"></script>{% if page == "desk" %}<script src="{% versioned_static 'competition/desk-live.js' %}"></script>{% endif %}<script>
+let recordingSummary;
+function updateRecordingCells(){
+ const state=recordingSummary, frame=document.getElementById("recorder");
+ if(!frame || !state)return;
+ if(Number.isFinite(state.height) && state.height>100)frame.style.height=Math.min(state.height+3,1600)+"px";
+ for(const cell of document.querySelectorAll("[data-attempt]")){
+   const id=cell.dataset.attempt,count=state.counts[id];
+   const status=!state.online?"offline":state.recording===id?"recording":count?"ready":"empty";
+   const description=status==="offline"?"录像服务未连接":status==="recording"?"正在录制":count?count+" 段录像":"暂无录像，可补取";
+   cell.textContent=status==="offline"||!count?"—":String(count);
+   const link=cell.closest("a");
+   link.dataset.recordingState=status;
+   link.title=description+"，点击回放或补取";
+   if(link.classList.contains("queueReplay"))link.setAttribute("aria-label",link.dataset.replayName+"，"+description);
+ }
+}
+window.addEventListener("message", event => {
+ const frame=document.getElementById("recorder");
+ if(!frame || event.origin!=="http://127.0.0.1:8475" || event.source!==frame.contentWindow || event.data?.type!=="recording-summary")return;
+ recordingSummary=event.data;
+ updateRecordingCells();
+});
+const updates=document.getElementById("updates");
+{% if page == "desk" %}liveDesk({{selection.pk}},{{cursor}},updates);
+{% else %}
+let editing=false;
+document.addEventListener("input",()=>editing=true);
+watchRound({{selection.pk}}, cursor=>{
+ if(cursor==={{cursor}}){updates.textContent="已连接";return}
+ if(!editing){location.reload();return}
+ updates.replaceChildren(document.createTextNode("本轮已有更新，当前输入已保留。"));
+ const refresh=document.createElement("button");refresh.textContent="刷新轮次";refresh.onclick=()=>location.reload();updates.append(refresh);
+},()=>{updates.textContent="主机连接中断，等待重连"});{% endif %}</script>{% endif %}

@@ -1,0 +1,8 @@
+{% load assets %}{% if replay_url %}
+<link rel="stylesheet" href="{% versioned_static 'competition/terminal-replay.css' %}">
+<dialog id="terminalReplay" class="terminalReplay" aria-labelledby="terminalReplayTitle" data-storage-key="ae-replay-{{request.user.pk}}-{{selection.event_id}}">
+<header class="replayReturnBar"><div><strong id="terminalReplayTitle">视频回放</strong><span>{{job}} · {{selection.group}}</span></div><button type="button" data-replay-close>{% if seat %}返回评分{% else %}返回裁判长{% endif %}</button></header>
+<iframe title="裁判同步回放" allow="autoplay; fullscreen" referrerpolicy="same-origin"></iframe>
+</dialog>
+<script src="{% versioned_static 'competition/terminal-replay.js' %}" defer></script>
+{% endif %}

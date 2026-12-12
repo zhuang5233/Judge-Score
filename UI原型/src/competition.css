@@ -1,0 +1,1029 @@
+:root {
+  --ink: #010f2e;
+  --deep: #002395;
+  --line: #d9dfe9;
+  --soft: #5c6574;
+  --cream: #f7f9fb;
+  --lime: #f0ab00;
+  color: #101b32;
+  background: #f7f9fb;
+}
+aside {
+  background: #010f2e;
+  color: white;
+  border-top: 6px solid #002395;
+}
+.brand > b {
+  background: #002395;
+  color: white;
+  border-radius: 2px;
+}
+.brand small,
+.profile small,
+.eventbox small,
+.eventlabel,
+nav label {
+  color: #c1cde5;
+}
+.brand {
+  letter-spacing: 0;
+}
+.eventbox {
+  border: 1px solid #35435e;
+  border-radius: 3px;
+}
+.eventbox svg {
+  color: #f0ab00;
+}
+nav button {
+  color: #e7edfc;
+  border-radius: 2px;
+}
+nav button.active,
+nav button.active:hover {
+  color: #fff;
+  background: #002395;
+  box-shadow: inset 3px 0 #f0ab00;
+}
+nav button:hover {
+  background: #172b55;
+}
+.topbar {
+  border-top: 4px solid #002395;
+  height: 57px;
+  background: white;
+}
+.workspace {
+  padding-top: 14px;
+}
+.contextBar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin: 0 0 13px;
+}
+.selectors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.card,
+.identity,
+.roundbar,
+.paper,
+.modal {
+  border-radius: 4px;
+}
+.card > header {
+  border-left: 3px solid #f0ab00;
+  padding-left: 10px;
+}
+.identity {
+  background: #061b54;
+  border-color: #102860;
+}
+.heroHead,
+.heroFoot small,
+.athlete > div > span {
+  color: #dce5fc;
+}
+.heroHead > span:first-child {
+  color: #ffd15e;
+}
+.bib {
+  background: #f0ab00;
+  color: #091736;
+  border-radius: 2px;
+}
+.bib span {
+  color: #142240 !important;
+}
+.heroFoot {
+  border-color: #516285;
+}
+.primary,
+.steps .on {
+  background: #002395;
+  border-color: #002395;
+  color: white;
+}
+.tabs button.selected {
+  color: #002395;
+  border-color: #002395;
+}
+.green {
+  color: #125b48;
+  background: #e4f4ee;
+}
+.dot {
+  background: #038761;
+}
+.liveDot {
+  background: #f0ab00;
+}
+.btn,
+.tag {
+  border-radius: 3px;
+}
+.stamp {
+  color: #166147;
+}
+.facts details {
+  border-top: 1px solid var(--line);
+  padding: 9px 0;
+}
+.facts summary {
+  cursor: pointer;
+  font-weight: 650;
+  padding: 5px;
+}
+.facts summary small {
+  margin-left: 16px;
+  font-size: 11px;
+  font-weight: 400;
+}
+.facts td input {
+  min-width: 85px;
+  width: 100%;
+}
+.facts details > .btn {
+  margin: 8px 0;
+}
+.fileButton {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 7px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  position: relative;
+}
+.fileButton input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.reportSupplement {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  margin: 15px 0;
+  font-size: 10px;
+}
+.reportSupplement section {
+  border-top: 1px solid #222;
+  padding-top: 4px;
+}
+.reportSupplement section div {
+  padding: 2px 0;
+}
+.app.terminal {
+  display: block;
+}
+.terminal aside,
+.terminal .mobileMenu {
+  display: none;
+}
+.terminal .workspace {
+  max-width: none;
+  padding: 12px 24px;
+}
+.terminal .contextBar {
+  margin: 0 0 8px;
+}
+.terminal .contextBar button {
+  font-size: 12px;
+}
+.chiefScreen {
+  background: white;
+  border-top: 5px solid #002395;
+  min-height: 65vh;
+  padding: 22px;
+}
+.chiefStrip,
+.caster header,
+.casterName,
+.scoreRibbon {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.chiefStrip {
+  border-bottom: 2px solid #101d34;
+  padding-bottom: 16px;
+}
+.chiefStrip h2 {
+  font-size: clamp(21px, 2.8vw, 39px);
+  margin: 6px 0;
+}
+.chiefStrip b {
+  font: 750 clamp(20px, 2.7vw, 36px) monospace;
+  margin-right: 8px;
+}
+.chiefStrip strong,
+.chiefStrip small,
+.chiefStatus span {
+  display: block;
+}
+.chiefBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px;
+  gap: 22px;
+  padding: 20px 0;
+}
+.chiefBody td,
+.chiefBody th {
+  text-align: center;
+  background: white;
+  border: 0;
+  color: #151927;
+  font-weight: 650;
+}
+.chiefBody td {
+  font-size: clamp(21px, 3.1vw, 48px);
+  padding: 8px 2px;
+}
+.chiefBody th {
+  font-size: clamp(12px, 1.3vw, 20px);
+}
+.chiefBody th small {
+  display: block;
+  font-size: 12px;
+}
+.chiefBody td span {
+  display: inline-block;
+  border: 3px solid transparent;
+  min-width: 2em;
+}
+.chiefBody td .low {
+  border-color: #192237;
+}
+.chiefBody td .high {
+  border-color: #df8500;
+}
+.chiefBody .totals > * {
+  border-top: 3px solid #24314c;
+}
+.chiefStatus {
+  background: #f2f5fa;
+  border: 1px solid #d8dfeb;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 17px 9px;
+  align-self: start;
+  text-align: center;
+}
+.chiefStatus > svg {
+  color: #002395;
+}
+.chiefStatus > b {
+  font: 700 30px monospace;
+}
+.matrixLegend {
+  font-size: 12px;
+  color: #3d4961;
+}
+.matrixLegend i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #df8500;
+  margin: 0 5px;
+  vertical-align: middle;
+}
+.matrixLegend i + i,
+.matrixLegend i:nth-child(2) {
+  border-color: #192237;
+}
+.caster {
+  color: #f6f8ff;
+  background: #071329;
+  min-height: 70vh;
+  border-top: 5px solid #f0ab00;
+}
+.caster header {
+  padding: 14px 18px;
+  background: #101e3b;
+  border-bottom: 1px solid #364763;
+}
+.caster header strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.caster header > b {
+  background: #ffcc55;
+  color: #10182b;
+  font-size: 12px;
+  padding: 3px 8px;
+}
+.casterGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.99fr) minmax(0, 1.01fr);
+}
+.casterGrid > section {
+  min-width: 0;
+  padding: 16px;
+}
+.casterGrid > section + section {
+  border-left: 1px solid #354660;
+}
+.spotStats {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 10px 0;
+}
+.spotStats > div {
+  font-size: 12px;
+  color: #bccde9;
+}
+.spotStats strong {
+  display: block;
+  font: 700 24px monospace;
+  color: white;
+}
+.spotStats > div:first-child strong {
+  font-size: 60px;
+  color: #ffca47;
+}
+.casterName {
+  background: #173e8a;
+  border-left: 5px solid #ffc02e;
+  padding: 12px;
+}
+.casterName b {
+  font-size: clamp(17px, 2.4vw, 33px);
+}
+.scoreRibbon {
+  border-bottom: 1px solid #40506d;
+  padding: 9px;
+}
+.scoreRibbon b {
+  font: 750 28px monospace;
+  color: #ffca47;
+}
+.breakdown {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  font-size: 13px;
+}
+.breakdown dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 3px 18px;
+}
+.breakdown dd {
+  margin: 0;
+}
+.breakdown h3 {
+  margin: 5px 0;
+}
+.caster th,
+.caster td {
+  border-color: #354562;
+  color: white;
+  font-size: 12px;
+}
+.caster th {
+  background: #142540;
+  color: #c5d4ed;
+}
+.casterLabel {
+  font-size: 14px;
+  color: #ffca47;
+  margin: 4px 0 10px;
+}
+.caster .mark {
+  background: #234d91;
+}
+.caster small,
+.caster p {
+  color: #c8d7e9;
+}
+.caster th,
+.caster td {
+  padding: 8px 5px;
+}
+@media (max-width: 830px) {
+  .terminal .workspace {
+    padding: 8px;
+  }
+  .chiefBody {
+    grid-template-columns: minmax(0, 1fr) 120px;
+    gap: 8px;
+  }
+  .casterGrid {
+    grid-template-columns: 1fr;
+  }
+  .casterGrid > section + section {
+    border-top: 1px solid #354660;
+  }
+  .chiefScreen {
+    padding: 12px;
+  }
+}
+@media (max-width: 580px) {
+  .chiefBody {
+    display: flex;
+    flex-direction: column;
+  }
+  .chiefStatus {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .chiefStrip {
+    align-items: flex-start;
+  }
+  .chiefStrip span {
+    font-size: 12px;
+  }
+  .contextBar {
+    margin: 4px 0 8px;
+  }
+  .chiefBody td span {
+    min-width: 1.6em;
+  }
+}
+.casterPhoto {
+  width: 75px;
+  height: 85px;
+  object-fit: cover;
+}
+.publicRank th {
+  white-space: normal;
+}
+.facts summary {
+  list-style-position: inside;
+}
+.reportSupplement section {
+  break-inside: avoid;
+}
+/* Live desk: the next start stays with the score controls while replay has its own column. */
+.scoringDesk {
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.scoringDesk .stack {
+  gap: 12px;
+  min-width: 0;
+}
+.scoringDesk .card {
+  padding: 15px 16px;
+}
+.scoringDesk .card header {
+  margin-bottom: 12px;
+}
+.scoringDesk .identity {
+  padding: 14px 16px;
+}
+.scoringDesk .athlete {
+  margin: 10px 0;
+}
+.scoringDesk .athlete h2 {
+  font-size: clamp(22px, 2.1vw, 32px);
+}
+.scoringDesk .bib {
+  height: 53px;
+  min-width: 51px;
+}
+.scoringDesk .bib b {
+  font-size: 29px;
+}
+.scoringDesk .heroFoot {
+  padding-top: 8px;
+}
+.scoringDesk .heroFoot b {
+  font-size: 16px;
+}
+.scoringDesk .controlActions,
+.replayTools,
+.transport {
+  gap: 6px;
+}
+.scoringDesk .btn,
+.transport select,
+.clipLibrary select {
+  min-height: 32px;
+  font-size: 12px;
+}
+.scoringDesk .seatstrip {
+  gap: 6px;
+}
+.scoringDesk .seatstrip button {
+  min-width: 0;
+  padding: 9px 2px;
+}
+.scoringDesk .seatstrip b {
+  font-size: 22px;
+}
+.scoringDesk .queueRow {
+  padding: 6px 2px;
+  min-height: 35px;
+}
+.scoringDesk .clipLibrary p,
+.scoringDesk .replayNotice {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: var(--soft);
+}
+.replayScreen {
+  position: relative;
+  background: #081121;
+  color: #f0f4ff;
+  aspect-ratio: 16/8;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 2px;
+}
+.replayScreen video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  min-height: 0;
+}
+.screenIdle {
+  color: #a9bad1;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.screenExpand,
+.pictureLabel,
+.pictureMessage {
+  position: absolute;
+  background: #071126db;
+  color: #f2f6ff;
+  border: 0;
+}
+.screenExpand {
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  padding: 6px;
+}
+.pictureLabel {
+  left: 6px;
+  bottom: 6px;
+  padding: 3px 6px;
+  max-width: 85%;
+}
+.pictureMessage {
+  padding: 8px;
+}
+.replayTimeline,
+.replayTools,
+.transport,
+.clipLibrary > div,
+.clipLibrary button {
+  display: flex;
+  align-items: center;
+}
+.replayTimeline {
+  gap: 7px;
+  font:
+    11px ui-monospace,
+    monospace;
+  color: var(--soft);
+  margin: 10px 0 6px;
+}
+.replayTimeline input {
+  flex: 1;
+  min-width: 50px;
+  height: 15px;
+  accent-color: var(--deep);
+  padding: 0;
+}
+.replayTools,
+.transport {
+  flex-wrap: wrap;
+}
+.transport .btn[aria-pressed="true"],
+.clipLibrary button[aria-pressed="true"] {
+  background: #e9eefb;
+  color: #002395;
+  border-color: #879bc9;
+}
+.replayTools {
+  margin: 10px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.replayTools .primary svg {
+  width: 11px;
+}
+.captureSettings summary,
+.watchLink summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: #233b74;
+}
+.watchLink {
+  margin-left: auto;
+}
+.watchLink summary svg {
+  vertical-align: middle;
+  margin-right: 4px;
+}
+.watchLink a {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.captureSettings[open],
+.watchLink[open] {
+  width: 100%;
+}
+.captureSettings label {
+  display: grid;
+  gap: 4px;
+  margin-top: 5px;
+  font-size: 12px;
+}
+.captureSettings select {
+  margin-top: 6px;
+}
+.clipLibrary {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.clipLibrary > div {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.clipLibrary select,
+.transport select {
+  width: auto;
+  padding: 2px 6px;
+}
+.clipLibrary ul {
+  padding: 0;
+  margin: 5px 0;
+  list-style: none;
+  max-height: 105px;
+  overflow: auto;
+}
+.clipLibrary button {
+  width: 100%;
+  padding: 5px;
+  gap: 7px;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: white;
+}
+.clipLibrary button span {
+  flex: 1;
+}
+.clipLibrary button small {
+  display: block;
+  color: var(--soft);
+}
+.replayViewer {
+  margin: 0;
+  background: #071126;
+  color: #fff;
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+.replayViewer .replayScreen {
+  aspect-ratio: auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  border-radius: 0;
+  background: #000;
+}
+.replayScreen:fullscreen {
+  background: black;
+  width: 100%;
+  height: 100%;
+}
+@media (max-width: 1030px) {
+  .scoringDesk {
+    grid-template-columns: 1fr;
+  }
+  .replayScreen {
+    max-height: 340px;
+  }
+}
+.startList {
+  max-height: 326px;
+  overflow: auto;
+}
+.startList table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.startList th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f0f3f8;
+  color: #536078;
+}
+.startList td,
+.startList th {
+  padding: 6px 5px;
+  text-align: left;
+  font-size: 12px;
+  white-space: nowrap;
+  border-bottom: 1px solid #e2e6ee;
+}
+.startList small {
+  display: block;
+  color: #59657b;
+  font-size: 10px;
+  margin-top: 2px;
+}
+.startList .onStart td {
+  background: #fff4ce;
+}
+.startList .onStart td:first-child {
+  box-shadow: inset 3px 0 #e2a41b;
+}
+.startList .onStart td:first-child small {
+  color: #614900;
+}
+.startList .textbtn {
+  min-height: 24px;
+  white-space: nowrap;
+  text-decoration: underline;
+}
+.queueClips {
+  display: grid;
+  gap: 3px;
+}
+.queueClips button {
+  text-align: left;
+  white-space: normal;
+  background: #f0f3fa;
+  border: 1px solid var(--line);
+  padding: 6px 8px;
+  color: var(--deep);
+}
+.clipLibrary summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: #344969;
+}
+/* The live desk uses the start-list row as its primary visual reference. */
+.deskRound {
+  background: #fff;
+  border: 1px solid var(--line);
+  gap: 12px;
+  padding: 6px 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.deskRound > span:first-of-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.deskRound .project {
+  padding: 0 4px 0 8px;
+  gap: 4px;
+  border: 1px solid var(--line);
+}
+.deskRound .project select {
+  height: 32px;
+  font-size: 13px;
+}
+.deskRound .green {
+  color: #215545;
+  background: #e7f2ed;
+}
+.scoringDesk {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+}
+.scoringDesk .card {
+  padding: 12px 16px;
+}
+.scoringDesk .card > header {
+  padding: 0;
+  border: 0;
+  margin-bottom: 8px;
+  gap: 8px;
+}
+.scoringDesk .card h2 {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.scoringDesk .count {
+  padding: 0;
+  color: var(--soft);
+  border: 0;
+  font-variant-numeric: tabular-nums;
+}
+.startList {
+  max-height: clamp(200px, 32vh, 308px);
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.startList td,
+.startList th {
+  padding: 4px 6px;
+  line-height: 1.25;
+}
+.startList td {
+  height: 36px;
+}
+.startList td:first-child,
+.startList th:first-child {
+  width: 34px;
+  text-align: center;
+}
+.startList td:nth-child(4),
+.startList th:nth-child(4) {
+  text-align: center;
+}
+.startList td:nth-child(2) > b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.startList small {
+  font-size: 11px;
+  line-height: 1.15;
+}
+.startList .jumpValues {
+  font:
+    500 13px/1.2 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+.startList .jumpValues small {
+  font: inherit;
+  color: var(--ink);
+  margin-top: 2px;
+}
+.startBib {
+  display: inline-block;
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+  color: var(--soft);
+  font-weight: 500;
+}
+.onStart .startBib {
+  color: var(--ink);
+  font-weight: 650;
+}
+.scoringDesk .controlActions {
+  gap: 6px;
+}
+.scoringDesk .controlActions .btn {
+  padding: 4px 9px;
+}
+.scoringDesk .seatstrip {
+  grid-template-columns: repeat(auto-fit, minmax(42px, 1fr));
+  gap: 4px;
+}
+.scoringDesk .seatstrip button {
+  padding: 6px 2px;
+  gap: 2px;
+}
+.scoringDesk .seatstrip b {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.scoringDesk .seatstrip small {
+  font-size: 11px;
+}
+.scoringDesk .seatstrip .received {
+  background: #f5f7fa;
+}
+.scoringDesk .fraction,
+.replayHeading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.scoringDesk .fraction .textbtn {
+  margin-left: 8px;
+}
+.mobilePlayerToggle {
+  display: none;
+}
+.scoringDesk :is(button, select, summary, a):focus-visible {
+  outline: 2px solid var(--deep);
+  outline-offset: 2px;
+}
+.scoringDesk .replayTools {
+  gap: 8px;
+}
+.scoringDesk .replayTools .primary {
+  background: var(--deep);
+}
+.scoringDesk .replayTools .primary:disabled {
+  opacity: 0.6;
+}
+#deskReplayPlayer[hidden] {
+  display: none;
+}
+@media (max-width: 1029px) {
+  .scoringDesk {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .scoringDesk > .stack {
+    display: contents;
+  }
+  .scoringDesk > .stack > .card {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    min-width: 0;
+  }
+  .deskQueue {
+    order: 0;
+  }
+  .attemptControl {
+    order: 1;
+  }
+  .deskScores {
+    order: 2;
+  }
+  .deskNext {
+    order: 3;
+  }
+  .deskReplay {
+    order: 4;
+  }
+  .deskTeam {
+    order: 5;
+  }
+  .deskOperations {
+    order: 6;
+  }
+  .mobilePlayerToggle {
+    display: inline-flex;
+  }
+  .startList {
+    max-height: 224px;
+  }
+}
+@media (max-width: 580px) {
+  .deskRound {
+    gap: 6px 8px;
+    padding: 8px;
+  }
+  .deskRound .selectors {
+    flex: 1 1 100%;
+  }
+  .deskRound .btn {
+    min-height: 32px;
+  }
+  .scoringDesk .card {
+    padding: 12px;
+  }
+  .scoringDesk .startList {
+    scrollbar-gutter: auto;
+  }
+  .startList td,
+  .startList th {
+    padding: 4px 3px;
+  }
+  .startList td:nth-child(2) > b {
+    font-size: 12px;
+  }
+  .scoringDesk .seatstrip {
+    grid-template-columns: repeat(auto-fit, minmax(36px, 1fr));
+  }
+}
+
+.monitorTabs,.monitorControls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.monitorTabs button,.monitorControls button{padding:5px 10px;border:1px solid var(--line);border-radius:3px;background:white;color:var(--ink)}
+.monitorTabs button[aria-pressed=true]{background:#102950;color:white}
+.obsMonitor img,.obsMonitor video{height:100%;width:100%;object-fit:contain}
+.monitorWaiting{position:absolute;color:#d7e0ed;font-size:13px}
+.monitorControls details{font-size:12px}.monitorControls details[open]{width:100%}
+
+
+
+.clipDirectory {flex-basis:100%; min-width:0; font-size:.85rem}
+.clipDirectory span {overflow-wrap:anywhere}
+.clipDirectory form {display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; margin-top:.4rem}
+.clipDirectory input {flex:1 1 16rem; min-width:0}
+.clipDirectory [role=alert] {flex-basis:100%}

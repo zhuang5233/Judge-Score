@@ -1,0 +1,28 @@
+<section class="card hostLibrary"><header><h2>赛事库</h2><a class="btn primary" href="/meet/new/">创建赛事</a></header>
+<form class="libraryFilter" method="get"><input type="hidden" name="page" value="library"><input aria-label="检索赛事" name="q" value="{{search}}" placeholder="搜索赛事或场地"><input type="date" name="date" value="{{date}}" aria-label="赛事日期"><select name="state" aria-label="归档状态"><option value="">全部状态</option><option value="open" {% if archive_filter == "open" %}selected{% endif %}>使用中</option><option value="archived" {% if archive_filter == "archived" %}selected{% endif %}>已归档</option></select><button>筛选</button></form>
+<details class="managementDetails libraryBackup" id="libraryBackup"><summary><svg class="managementChevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>备份与恢复</summary><form id="exportEvents" class="libraryTools" method="post" action="/library/export/">{% csrf_token %}<label>备份密码<input type="password" name="password" autocomplete="new-password" required></label><button name="scope" value="selected">备份所选比赛</button><button name="scope" value="all">备份全部比赛</button></form><p class="managementNote">数据包不含录像，录像使用设备页的计分与录像归档</p>
+<form class="libraryTools" id="restoreEvents" action="/library/import/" method="post" enctype="multipart/form-data">{% csrf_token %}<input type="file" name="backup" accept=".aeb" required aria-label="赛事备份文件"><input type="password" name="password" placeholder="备份密码" autocomplete="off" required aria-label="备份密码"><button id="previewArchive">预览备份</button><button id="confirmArchive" hidden>恢复独立副本</button></form><output id="restoreFeedback" role="status"></output></details>
+<div class="libraryGroups">{% for group in library_groups %}<details class="meetingEntry"><summary><svg class="managementChevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span><strong>{{group.meeting.title}}</strong><small>{{group.meeting.details.date}}{% if group.meeting.details.end_date != group.meeting.details.date %} 至 {{group.meeting.details.end_date}}{% endif %}　{{group.meeting.details.venue}}</small></span><span class="meetingCount">{{group.events|length}} 场比赛</span></summary><div class="meetingTools"><a href="/meet/{{group.meeting.pk}}/">赛事与场地</a><a class="dangerLink" href="/meet/{{group.meeting.pk}}/delete/">删除赛事</a></div>{% if group.events %}<div class="libraryTableWrap"><table><thead><tr><th class="selectColumn"></th><th>比赛</th><th>日期／场地</th><th>状态</th><th>操作</th></tr></thead><tbody>{% for e in group.events %}{% include 'competition/parts/library_event.html' %}{% endfor %}</tbody></table></div>{% else %}<p class="managementNote">尚未添加比赛，进入赛事与场地添加</p>{% endif %}</details>{% endfor %}</div>
+{% if events %}<div class="libraryTableWrap"><table><thead><tr><th class="selectColumn"></th><th>独立比赛</th><th>日期／场地</th><th>状态</th><th>操作</th></tr></thead><tbody>{% for e in events %}{% include 'competition/parts/library_event.html' %}{% endfor %}</tbody></table></div>{% endif %}
+{% if archive_filter != "archived" and not date and drafts %}<details class="managementDetails"><summary><svg class="managementChevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>建赛草稿</summary>{% for draft in drafts %}<p><a href="/setup/draft/{{draft.pk}}/">{{draft.title}}</a><small>{{draft.updated|date:"Y-m-d H:i"}}</small></p>{% endfor %}</details>{% endif %}
+{% if not library_groups and not events %}<p class="managementEmpty">没有匹配的赛事</p>{% endif %}
+</section>
+<script>
+const restoreForm=document.getElementById("restoreEvents"), confirmRestore=document.getElementById("confirmArchive"), feed=document.getElementById("restoreFeedback");
+let receipt="";
+restoreForm.oninput=()=>{receipt="";confirmRestore.hidden=true;feed.textContent=""};
+restoreForm.onsubmit=async e=>{
+ e.preventDefault();const restore=e.submitter===confirmRestore;const data=new FormData(restoreForm);
+ if(restore){data.set("op","restore");data.set("token",receipt)}
+ for(const button of restoreForm.querySelectorAll("button"))button.disabled=true;
+ try{
+  const response=await fetch(restoreForm.action,{method:"POST",body:data});
+  if(!response.ok)throw Error(await FormFeedback.responseError(response));
+  const result=await response.json();
+  if(restore){location.href="/?page=library&state=archived";return}
+  receipt=result.token;confirmRestore.hidden=false;
+  feed.textContent="将建立独立副本："+result.events.join("、")+"。收分中的跳次在副本标为成绩待定。";
+ }catch(err){feed.textContent=err.message;confirmRestore.hidden=true;receipt="";FormFeedback.show(err.message,e.submitter)}
+ finally{for(const button of restoreForm.querySelectorAll("button"))button.disabled=false}
+};
+</script>

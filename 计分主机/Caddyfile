@@ -1,0 +1,30 @@
+https://{$AE_LAN_HOST} {
+    tls {$AE_TLS_CERT} {$AE_TLS_KEY}
+    @viewer {
+        method GET HEAD
+        path /replay-view/ /assets/* /scoring-replay/state /scoring-replay/events /scoring-replay/clip/*
+    }
+    @liveViewer {
+        method OPTIONS POST PATCH DELETE
+        path /scoring-replay/whep /scoring-replay/whep/*
+    }
+    handle @liveViewer {
+        forward_auth 127.0.0.1:8473 {
+            uri /replay-access/
+        }
+        reverse_proxy 127.0.0.1:8475
+    }
+    handle @viewer {
+        forward_auth 127.0.0.1:8473 {
+            uri /replay-access/
+        }
+        reverse_proxy 127.0.0.1:8475 {
+            flush_interval -1
+        }
+    }
+    handle {
+        reverse_proxy 127.0.0.1:8473 {
+            flush_interval -1
+        }
+    }
+}

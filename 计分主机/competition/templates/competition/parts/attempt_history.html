@@ -1,0 +1,10 @@
+{% if job == "管理员" %}
+{% if a.start_snapshot or a.status == "已公布" or a.score != None %}
+<details class="jumpMore"><summary>更多操作</summary><div class="jumpMoreBody">
+{% if a.start_snapshot %}<p>锁存申报　{{a.start_snapshot.code}}　DD {{a.start_snapshot.dd}}　台号 {{a.start_snapshot.ramp}} {{a.start_snapshot.right_ramp}}</p>
+{% if a.started_at %}<form method="post" action="/attempt/{{a.pk}}/">{% csrf_token %}<input type="hidden" name="revision" value="{{a.revision}}"><label>出发时间<input type="datetime-local" step="1" name="started_at" value="{{a.started_at|date:'Y-m-d\TH:i:s'}}" required></label><button name="op" value="correct_start_time">保存时间</button></form>{% endif %}{% endif %}
+{% if a.score != None %}<form method="post" action="/attempt/{{a.pk}}/">{% csrf_token %}<input type="hidden" name="revision" value="{{a.revision}}"><label>跳分<input type="number" step=".01" min="0" name="value" value="{{a.score}}"></label><button name="op" value="score_override">保存跳分</button><button name="op" value="score_restore">按分卡重算</button></form>{% endif %}
+{% if a.status == "已公布" %}<form method="post" action="/attempt/{{a.pk}}/">{% csrf_token %}<input type="hidden" name="revision" value="{{a.revision}}"><button name="op" value="withdraw">撤回公布</button></form>{% endif %}
+</div></details>
+{% endif %}
+{% endif %}

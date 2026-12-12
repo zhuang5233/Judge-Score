@@ -1,0 +1,9 @@
+{% load assets %}<header class="adminHeader">
+<a class="headerBrand" aria-label="YIWEI 控制台" href="/?page=desk{% if selection %}&amp;round={{selection.pk}}{% endif %}"><img src="{% versioned_static 'competition/brand/yiwei-logo.png' %}" width="132" height="44" alt="YIWEI"></a>
+<nav class="headerNav" aria-label="主导航">
+{% for group,items in nav %}{% if items|length == 1 %}{% for key,label,icon in items %}<a class="headerDirect" href="/?page={{key}}{% if selection %}&amp;round={{selection.pk}}{% endif %}" {% if page == key %}aria-current="page"{% endif %}>{{label}}</a>{% endfor %}
+{% else %}<details class="headerMenu"><summary>{{group}}<svg class="navChevron" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><div class="headerDropdown">{% for key,label,icon in items %}<a href="/?page={{key}}{% if selection %}&amp;round={{selection.pk}}{% endif %}" {% if page == key %}aria-current="page"{% endif %}>{% with template="competition/parts/"|add:icon|add:".html" %}{% include template %}{% endwith %}<span>{{label}}</span></a>{% endfor %}</div></details>{% endif %}{% endfor %}
+</nav>
+<div class="headerUtility"><span id="updates" role="status">计分主机</span><details class="headerProfile"><summary>{% include "competition/parts/UserCircle.html" %}<span title="{{request.user.username}}">{{request.user.username}}</span></summary><div class="profileDropdown"><span>管理员</span><form action="/sign-out/" method="post">{% csrf_token %}<button type="submit">退出登录</button></form></div></details></div>
+</header>
+{% load assets %}<script src="{% versioned_static 'competition/navigation.js' %}" defer></script>

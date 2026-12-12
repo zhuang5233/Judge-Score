@@ -1,0 +1,96 @@
+import json
+from django.contrib.admin.views.decorators import staff_member_required
+from django.core.serializers.json import DjangoJSONEncoder
+from django.db import transaction
+from django.http import HttpResponse, FileResponse
+from django.shortcuts import render, get_object_or_404, redirect
+from django.views.decorators.http import require_POST
+from .models import Meeting, Event, Round, VenueMeasure, ReportBook, Official, RoundOfficial
+from .setup import EventForm
+from .workspace import NAV
+from .course_forms import CourseForm,Kickers,kicker_initial
+
+KINDS={"AE":"个人","AET":"混合团体","AES":"双人同步"}
+FORMATS={"each":"逐轮分别录取","best":"阶段内多跳取优","sum":"多轮累计","custom":"自定义阶段组合"}
+
+def apply_course(event,rows):
+    locked=Event.objects.select_for_update().get(pk=event.pk)
+    if locked.archived:Event.objects.filter(pk=event.pk).update(archived=False)
+    event.venuemeasure_set.all().delete()
+    VenueMeasure.objects.bulk_create([VenueMeasure(event=event,**row) for row in rows])
+    if locked.archived:Event.objects.filter(pk=event.pk).update(archived=True)
+
+@staff_member_required
+@transaction.atomic
+def meeting(request,pk=None):
+    if not request.user.is_superuser: return HttpResponse(status=403)
+    m=get_object_or_404(Meeting.objects.select_for_update(),pk=pk) if pk else Meeting()
+    op=request.POST.get("op")
+    form=EventForm(request.POST if op=="save" else None,initial={**m.details,"title":m.title})
+    data=request.POST if op=="save" else None
+    course_form=CourseForm(data,course=m.course)
+    kickers=Kickers(data,initial=kicker_initial(m.course),prefix="kickers")
+    if request.method=="POST":
+        if str(m.revision)!=request.POST.get("revision"):return HttpResponse("赛事资料已更新，请刷新",status=409)
+        if op=="add" and pk:
+            kind=request.POST.get("kind")
+            mode=request.POST.get("format")
+            title=request.POST.get("name","").strip() or m.title+" · "+KINDS.get(kind,"")
+            if kind not in KINDS or mode not in FORMATS or len(title)>160:return HttpResponse("比赛设置无效",status=400)
+            event=Event.objects.create(meeting=m,kind=kind,format_name=mode,title=title,**m.details)
+            apply_course(event,m.course)
+            m.revision+=1
+            m.save(update_fields=["revision"])
+            if request.POST.get("copy"):
+                source=get_object_or_404(Event,pk=request.POST["copy"],kind=kind)
+                officials={}
+                for person in source.official_set.all():
+                    old_id=person.pk
+                    person.pk=None;person.event=event;person.save()
+                    officials[old_id]=person
+                for stage in source.round_set.order_by("pk"):
+                    panel=list(stage.roundofficial_set.values_list("official_id",flat=True))
+                    stage.pk=None;stage.event=event;stage.paused=False
+                    stage.start_time=stage.end_time=stage.measured_at=None
+                    stage.result_overrides={}
+                    stage.save()
+                    for old_id in panel:RoundOfficial.objects.create(round=stage,official=officials[old_id])
+                from .rule_editions import save_edition,current
+                save_edition(event,[],current(event),request.user,"复制自 "+source.title)
+            return redirect(f"/setup/event/{event.pk}/")
+        if op=="save" and form.is_valid():
+            valid_course=course_form.is_valid()
+            valid_kickers=kickers.is_valid()
+            if valid_course and valid_kickers:
+                rows=course_form.course_rows()+[{key:row[key] for key in ("section","length","height","slope")} for row in kickers.cleaned_data if row and not row.get("DELETE")]
+                m.title=form.cleaned_data["title"]
+                m.details=json.loads(json.dumps({k:v for k,v in form.cleaned_data.items() if k!="title"},cls=DjangoJSONEncoder))
+                m.course=json.loads(json.dumps(rows,cls=DjangoJSONEncoder))
+                m.revision+=1
+                m.save()
+                m.event_set.update(**m.details)
+                for e in m.event_set.order_by('pk'):apply_course(e,m.course)
+                return redirect(f"/meet/{m.pk}/")
+    return render(request,"competition/meeting.html",dict(m=m,form=form,course_form=course_form,kickers=kickers,kinds=KINDS,modes=FORMATS,templates=Event.objects.exclude(kind="").order_by("-date"),nav=NAV,page="library"))
+
+@staff_member_required
+@require_POST
+@transaction.atomic
+def switch(request,pk):
+    from .run_state import control
+    return control(request,pk)
+
+@staff_member_required
+def combined(request,pk):
+    if not request.user.is_superuser:return HttpResponse(status=403)
+    from pypdf import PdfWriter
+    from io import BytesIO
+    m=get_object_or_404(Meeting,pk=pk)
+    ids=request.GET.getlist("edition")
+    if any(not value.isdecimal() for value in ids):return HttpResponse("成绩册版号无效",status=400)
+    books=list(ReportBook.objects.filter(event__meeting=m,pk__in=ids).select_related("event").order_by("event_id"))
+    if not books or len(ids)!=len(books) or len({b.event_id for b in books})!=len(books): return HttpResponse("每场选择一个已发布版本",status=400)
+    writer=PdfWriter()
+    for b in books:writer.append(BytesIO(bytes(b.payload)),outline_item=f"{b.event.title} v{b.version}")
+    output=BytesIO();writer.write(output);output.seek(0)
+    return FileResponse(output,content_type="application/pdf")

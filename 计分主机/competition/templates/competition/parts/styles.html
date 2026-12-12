@@ -1,0 +1,12 @@
+{% load assets %}<meta name="theme-color" content="#002395"><link rel="stylesheet" href="{% versioned_static 'competition/styles.css' %}"><link rel="stylesheet" href="{% versioned_static 'competition/competition.css' %}"><link rel="stylesheet" href="{% versioned_static 'competition/host.css' %}">
+{% if nav %}<link rel="stylesheet" href="{% versioned_static 'competition/navigation.css' %}">{% endif %}
+<link rel="stylesheet" href="{% versioned_static 'competition/fis-theme.css' %}">
+<link rel="icon" type="image/png" sizes="64x64" href="{% versioned_static 'competition/brand/favicon-64.png' %}"><link rel="apple-touch-icon" href="{% versioned_static 'competition/brand/apple-touch-icon.png' %}">
+
+{% if page == "reports" %}<link rel="stylesheet" href="{% versioned_static 'competition/report-center.css' %}">{% endif %}
+
+{% if page == "library" %}<link rel="stylesheet" href="{% versioned_static 'competition/management.css' %}">{% endif %}
+
+{% if page == "certificates" %}<link rel="stylesheet" href="{% versioned_static 'competition/certificates.css' %}">{% endif %}
+
+<link rel="stylesheet" href="{% versioned_static 'competition/form-feedback.css' %}"><script src="{% versioned_static 'competition/form-feedback.js' %}" defer></script>
