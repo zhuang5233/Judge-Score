@@ -9,8 +9,8 @@
 {% for athlete in start_athletes %}
 <tbody class="athleteBlock">
   {% for row in athlete.rounds %}<tr>
-    <td class="rank">{{row.sequence}}</td>
     {% if forloop.first %}
+      <td class="rank" rowspan="{{athlete.rounds|length}}">{{athlete.identity.sequence}}</td>
       <td class="bib" rowspan="{{athlete.rounds|length}}">{{athlete.identity.bib}}</td>
       {% include "competition/parts/report_identity.html" with person=athlete.identity discipline=discipline rowspan=athlete.rounds|length only %}
     {% endif %}

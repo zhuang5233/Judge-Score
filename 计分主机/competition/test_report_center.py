@@ -314,11 +314,15 @@ class ReportCenterTests(TestCase):
         self.assertEqual(start_text.count('两轮测试选手'),1)
         self.assertIn('预赛第1轮',start_text)
         self.assertIn('预赛第2轮',start_text)
+        self.assertEqual(sum(line.startswith('预赛第2轮') for line in start_text.splitlines()),2)
         self.assertNotIn('跳次',start_text)
         from .report_center import start_table
         rows=start_table(self.round)['start_athletes']
         self.assertEqual([[r['sequence'] for r in person['rounds']] for person in rows],[[1,2],[2,1]])
-        self.assertContains(self.client.get(f'/?page=starts&tab=order&round={self.round.pk}'),'两轮测试选手',count=1)
+        order=self.client.get(f'/?page=starts&tab=order&round={self.round.pk}')
+        self.assertContains(order,'两轮测试选手',count=1)
+        for sequence in (1,2):
+            self.assertContains(order,f'<td class="rank" rowspan="2">{sequence}</td>',count=1)
 
         for mode,label,total in [('best','总分（取最佳）','133.62'),('sum','总分（相加）','230.22')]:
             with self.subTest(mode=mode):
