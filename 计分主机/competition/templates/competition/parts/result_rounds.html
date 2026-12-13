@@ -1,0 +1,48 @@
+{% for group in groups %}
+{% if group.label %}<tbody><tr class="section"><td colspan="{{seats|length|add:11}}">{{group.label}}</td></tr></tbody>{% endif %}
+{% for entry in group.entries %}
+<tbody class="athleteBlock">
+  {% if entry.team %}
+  <tr class="teamLine">
+    <td class="rank">{{entry.rank|default_if_none:''}}</td><td class="bib">{{entry.team}}</td>
+    <td colspan="{{seats|length|add:4}}">{{entry.identity.unit}}</td><td class="num" colspan="3">{% if entry.score %}{{total_label}}{% endif %}</td>
+    <td class="score">{{entry.score}}</td><td class="num">{{entry.tie}}</td>
+  </tr>
+  {% endif %}
+  {% for person in entry.people %}
+  {% for row in person.rounds %}
+  <tr class="roundLine">
+    {% if forloop.first %}
+    <td class="rank identity" rowspan="{{person.rowspan}}">{% if not entry.team %}{{entry.rank|default_if_none:''}}{% endif %}</td>
+    <td class="bib identity" rowspan="{{person.rowspan}}">{{person.identity.bib}}</td>
+    {% include "competition/parts/report_identity.html" with person=person.identity discipline=discipline rowspan=person.rowspan detail=True only %}
+    <td class="identity birth" rowspan="{{person.rowspan}}">{{person.identity.year|default_if_none:''}}</td>
+    {% endif %}
+    <td class="stageLabel" colspan="{{seats|length|add:6}}">{{row.round_label}}</td>
+  </tr>
+  {% if row.lines %}
+    {% for line in row.lines %}
+    <tr class="resultLine">
+      <td class="partLabel">{{line.label}}{% if discipline != 'AES' %}:{% endif %}</td>
+      {% for cell in line.cells %}<td class="num{% if cell.dropped %} drop{% endif %}">{{cell.value}}</td>{% endfor %}
+      <td class="effective">{{line.effective}}</td>
+      {% if forloop.first %}
+      <td class="resultCode" rowspan="{{row.lines|length|add:1}}">{{row.code}}</td>
+      <td class="resultDD" rowspan="{{row.lines|length|add:1}}">{{row.dd_text}}</td>
+      <td class="resultScore{% if not row.counted %} notCounted{% endif %}" rowspan="{{row.lines|length|add:1}}">{{row.score}}{{row.exception}}</td>
+      <td rowspan="{{row.lines|length|add:1}}"></td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+    <tr class="resultLine resultTotal"><td class="partLabel"><b>Total:</b></td>{% for seat in seats %}<td></td>{% endfor %}<td class="effective">{{row.total}}</td></tr>
+  {% else %}
+    <tr class="blankResult"><td colspan="{{seats|length|add:2}}"></td><td class="jumpCode">{{row.code}}</td><td class="num">{{row.dd_text}}</td><td class="score">{{row.exception}}{{row.score}}</td><td></td></tr>
+  {% endif %}
+  {% endfor %}
+  {% endfor %}
+  {% if not entry.team and entry.score %}
+  <tr class="roundTotal"><td colspan="{{seats|length|add:9}}">{{total_label}}</td><td class="score">{{entry.score}}</td><td class="num">{{entry.tie}}</td></tr>
+  {% endif %}
+</tbody>
+{% endfor %}
+{% endfor %}

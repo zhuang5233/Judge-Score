@@ -79,6 +79,62 @@ def start_attempts(r):
     return Attempt.objects.filter(round=r).exclude(status='取消编排').order_by('jump','sequence')
 
 
+def cumulative_predecessors(r):
+    """Follow only carry-forward rounds where the previous field all qualified."""
+    seen={r.pk}
+    while r.carry_score:
+        source=Round.objects.filter(event_id=r.event_id,discipline=r.discipline,group=r.group,
+                                    next_phase=r.name,all_advance=True).first()
+        if source is None or source.pk in seen: break
+        seen.add(source.pk)
+        yield source
+        r=source
+
+
+def round_label(stage,jump):
+    return f"{stage.name}第{jump}轮" if stage.jumps>1 else stage.name
+
+
+def start_table(r):
+    current=list(start_attempts(r))
+    lineups=[(stage,list(start_attempts(stage))) for stage in reversed(list(cumulative_predecessors(r)))] if current else []
+    lineups.append((r,current))
+    rows=[]
+    groups={}
+    registered={a.bib:a.registration_id for _,lineup in lineups for a in lineup if a.registration_id}
+    for stage,lineup in lineups:
+        for a in lineup:
+            row=dict(jump=a.jump,sequence=a.sequence,bib=a.bib,name=a.name,unit=a.unit,team=a.team,code=a.code,
+                     ramp=' / '.join(filter(None,(a.ramp,a.right_ramp))),
+                     dd_text=difficulty(a.dd) if a.dd is not None else '待申报',round_label=round_label(stage,a.jump))
+            rows.append(row)
+            registration=a.registration_id or registered.get(a.bib)
+            key=('registered',registration) if registration else ('bib',a.bib)
+            groups.setdefault(key,dict(identity=row,rounds=[]))['rounds'].append(row)
+    return dict(starts=rows,start_athletes=list(groups.values()),
+                multi_round=len(lineups)>1 or r.jumps>1)
+
+
+def previous_report_bulletins(r):
+    """Use the exact source editions that supplied the published cumulative score."""
+    sources=[]
+    for source in cumulative_predecessors(r):
+        link=Advancement.objects.filter(source=source,target=r).select_related('bulletin').first()
+        if link is None: break
+        sources.append((source,link.bulletin))
+        r=source
+    return list(reversed(sources))
+
+
+def group_result_rounds(jumps):
+    people={}
+    for row in jumps:
+        person=people.setdefault(row['bib'],dict(identity=row,rounds=[],rowspan=0))
+        person['rounds'].append(row)
+        person['rowspan']+=len(row['lines'])+2
+    return list(people.values())
+
+
 def roster_rows(r):
     from .registration import entries, roster_for_edit, team_units
     registry=entries(r).exclude(status='退赛')
@@ -178,14 +234,11 @@ def document(r,kind):
                        roster_groups=[dict(unit=unit,rows=people) for unit,people in by_unit.items()])
         return context
     if kind=='start':
-        rows=list(start_attempts(r))
-        if not rows: raise ValueError('本轮尚未编排出场')
-        starts=[dict(jump=a.jump,sequence=a.sequence,bib=a.bib,name=a.name,unit=a.unit,team=a.team,
-                     code=a.code,
-                     ramp=' / '.join(filter(None,(a.ramp,a.right_ramp))),
-                     dd_text=difficulty(a.dd) if a.dd is not None else '待申报') for a in rows]
-        context.update(complete=True,source=dict(type='start',round=r.pk),starts=starts,
-                       count=len({row['team'] if r.discipline=='AET' else row['bib'] for row in starts}),
+        if not start_attempts(r).exists(): raise ValueError('本轮尚未编排出场')
+        table=start_table(r)
+        starts=table['starts']
+        context.update(complete=True,source=dict(type='start',round=r.pk),**table,
+                       count=len({row['team'] for row in starts}) if r.discipline=='AET' else len(table['start_athletes']),
                        units=len({row['unit'] for row in starts}))
         return context
     attempts={a.pk:a for a in Attempt.objects.filter(round=r).select_related('registration')}
@@ -218,20 +271,53 @@ def document(r,kind):
             context['groups'].append(dict(label=phase,entries=entries))
         context['source']['stages']=[[v.pk,v.version] for v in sources.values()]
     else:
+        def key(row):
+            return row['team'] if r.discipline=='AET' else row['bib']
+
         by_unit=defaultdict(list)
-        for row in data['rows']:by_unit[row['team'] if r.discipline=='AET' else row['bib']].append(row)
-        from .ranking import ranking
-        standings=data['standings'] if 'standings' in data else ranking(data['rows'],r)
+        for row in data['rows']: by_unit[key(row)].append(row)
+        from .ranking import ranking,previous_scores
+        standings=data['standings'] if 'standings' in data else ranking(data['rows'],r,previous_scores(r))
         qualification=Advancement.objects.filter(source=r,bulletin=b,target__name=r.next_phase).first() if r.next_phase else None
         qualified=set(qualification.units) if qualification else set()
         ties=tie_values(standings)
+        history=previous_report_bulletins(r)
+        multi_round=bool(history) or r.jumps>1
+        context.update(multi_round=multi_round,total_label='总分（相加）' if r.aggregation=='sum' or history else '总分（取最佳）')
         grouped=defaultdict(list)
+        prior=defaultdict(list)
+        if history:
+            context['source']['previous']=[[snapshot.pk,snapshot.version] for _,snapshot in history]
+            nseats=max(len(context['seats']),*(snapshot.content.get('panel',{'seats':stage.seats})['seats'] for stage,snapshot in history))
+            context['seats']=list(range(1,nseats+1))
+            for stage,snapshot in history:
+                earlier={a.pk:a for a in Attempt.objects.filter(round=stage).select_related('registration')}
+                for row in snapshot.content['rows']:
+                    prior[key(row)].append({**jump(row,snapshot.content),'year':identity(row,earlier)['year'],
+                                            'round_label':round_label(stage,row['jump'])})
         for ranked in standings:
-            rows=by_unit[ranked['bib']]
-            group=('晋级'+r.next_phase if ranked['bib'] in qualified else '未晋级') if qualification else ''
+            bib=ranked['bib']
+            rows=by_unit[bib]
+            group=('晋级'+r.next_phase if bib in qualified else '未晋级') if qualification else ''
             counted={row['id'] for row in effective_rows(rows,r)}
-            jumps=[{**jump(row,data),'counted':row['id'] in counted,'year':identity(row,attempts)['year']} for row in rows]
-            grouped[group].append(dict(rank=ranked['rank'],identity=group_identity(rows,attempts,data),jumps=jumps,multi_jump=r.jumps>1,show_round_score=r.discipline!='AET' and (len(jumps)>1 or number(ranked['score'],2)!=jumps[0]['score']),score=number(ranked['score'],2),tie=ties.get(ranked['bib'],''),team=ranked['bib'] if r.discipline=='AET' else ''))
+            current=[{**jump(row,data),'counted':row['id'] in counted,'year':identity(row,attempts)['year'],
+                      'round_label':round_label(r,row['jump'])} for row in rows]
+            jumps=prior.pop(bib,[])+current
+            score=number(ranked['score'],2)
+            grouped[group].append(dict(rank=ranked['rank'],identity=group_identity(rows,attempts,data),
+                jumps=jumps,people=group_result_rounds(jumps) if multi_round else [],
+                show_round_score=r.discipline!='AET' and (multi_round or score!=current[0]['score']),
+                score=score,tie=ties.get(bib,''),team=bib if r.discipline=='AET' else ''))
+        if prior:
+            for bib,jumps in prior.items():
+                grouped['尚无本轮公布成绩'].append(dict(rank=None,identity=jumps[0],jumps=jumps,
+                    people=group_result_rounds(jumps),score='',tie='',team=bib if r.discipline=='AET' else ''))
+        if history:
+            for entries in grouped.values():
+                for entry in entries:
+                    for detail in entry['jumps']:
+                        for line in detail['lines']:
+                            line['cells'].extend([dict(value='',dropped=False)]*(len(context['seats'])-len(line['cells'])))
         context['groups']=[dict(label=label,entries=entries) for label,entries in grouped.items()]
     entries=[row for group in context['groups'] for row in group['entries']]
     context['abbreviations']=[('DD','难度系数'),('J','裁判'),('LDG','着陆'),('Tie','判平值')]

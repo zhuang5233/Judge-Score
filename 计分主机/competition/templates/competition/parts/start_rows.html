@@ -1,0 +1,23 @@
+<thead><tr>
+  <th>顺序</th><th>号码</th>
+  {% if discipline != "AE" %}<th class="name">单位</th>{% endif %}
+  <th class="name">姓名</th>
+  {% if discipline == "AE" %}<th class="name">单位</th>{% endif %}
+  {% if multi_round %}<th class="name">轮次</th>{% endif %}
+  <th class="jumpCode">动作代码</th><th class="num">DD</th><th class="rank">台号</th>
+</tr></thead>
+{% for athlete in start_athletes %}
+<tbody class="athleteBlock">
+  {% for row in athlete.rounds %}<tr>
+    <td class="rank">{{row.sequence}}</td>
+    {% if forloop.first %}
+      <td class="bib" rowspan="{{athlete.rounds|length}}">{{athlete.identity.bib}}</td>
+      {% include "competition/parts/report_identity.html" with person=athlete.identity discipline=discipline rowspan=athlete.rounds|length only %}
+    {% endif %}
+    {% if multi_round %}<td class="startRound">{{row.round_label}}</td>{% endif %}
+    <td class="jumpCode">{{row.code}}</td><td class="num">{{row.dd_text}}</td><td class="rank">{{row.ramp}}</td>
+  </tr>{% endfor %}
+</tbody>
+{% empty %}
+<tbody><tr><td colspan="{% if multi_round %}8{% else %}7{% endif %}">本轮尚未编排出场</td></tr></tbody>
+{% endfor %}

@@ -84,4 +84,5 @@
 
 .hostLogin .brand>img{display:block;width:228px;height:76px;object-fit:contain;filter:brightness(0) invert(1)}
 
-.startGroup td{border-top:2px solid var(--line)}
+.multiStart .athleteBlock+.athleteBlock tr:first-child td{border-top:1px solid var(--line)}
+.multiStart td[rowspan]{vertical-align:top}

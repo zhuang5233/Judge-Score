@@ -278,7 +278,7 @@ class ReportCenterTests(TestCase):
         self.assertTrue(positions)
         self.assertLess(max(positions),572)
 
-    def test_multijump_dns_rows_show_jump_numbers_without_an_empty_round_total(self):
+    def test_multiround_dns_shows_both_rounds_without_an_empty_total(self):
         from .report_center import document,render_document
         r=Round.objects.create(event=self.event,group='异常多跳',name='预赛',discipline='AE',quota=0,jumps=2,basis='规程')
         for jump_no in (1,2):
@@ -286,9 +286,51 @@ class ReportCenterTests(TestCase):
         freeze(a,self.host)
         pdf=PdfReader(BytesIO(render_document(document(r,'results'))))
         text=''.join(p.extract_text() for p in pdf.pages)
-        self.assertIn('第 1 跳',text)
-        self.assertIn('第 2 跳',text)
-        self.assertNotIn('轮次成绩',text)
+        self.assertIn('预赛第1轮',text)
+        self.assertIn('预赛第2轮',text)
+        self.assertEqual(text.count('未出发选手'),1)
+        self.assertNotIn('总分（取最佳）',text)
+
+    def test_two_round_exports_list_each_athlete_once_and_print_the_ranked_total(self):
+        self.round.jumps=2
+        self.round.save()
+        positions={1:2,2:1}
+        other=Registration.objects.create(event=self.event,discipline='AE',group=self.round.group,
+                                          code='other',bib='22',name='两轮测试选手',unit='另一队')
+        for person,index,scores in [(self.a.registration,0,['133.62','96.60']),(other,1,['118.20','100.20'])]:
+            for jump_no,score in enumerate(scores,1):
+                a,_=Attempt.objects.update_or_create(round=self.round,jump=jump_no,bib=person.bib,defaults=dict(
+                    registration=person,sequence=positions[jump_no] if index else 3-positions[jump_no],
+                    name=person.name,unit=person.unit,code='bFdFdF' if jump_no==1 else 'bFF',
+                    dd='5.1000' if jump_no==1 else '3.1500',ramp=str(jump_no),
+                    status='已公布',outcome='已确认',score=score))
+                if not a.scorecard_set.exists():
+                    for seat in range(1,6):Scorecard.objects.create(attempt=a,seat=seat,values=['1','4','2'],operator=self.host)
+                freeze(a,self.host)
+
+        start=self.client.get(self.url,{'doc':f'start:{self.round.pk}'})
+        self.assertEqual(start.status_code,200)
+        start_text=''.join(p.extract_text() for p in PdfReader(BytesIO(start.content)).pages)
+        self.assertEqual(start_text.count('两轮测试选手'),1)
+        self.assertIn('预赛第1轮',start_text)
+        self.assertIn('预赛第2轮',start_text)
+        self.assertNotIn('跳次',start_text)
+        from .report_center import start_table
+        rows=start_table(self.round)['start_athletes']
+        self.assertEqual([[r['sequence'] for r in person['rounds']] for person in rows],[[1,2],[2,1]])
+        self.assertContains(self.client.get(f'/?page=starts&tab=order&round={self.round.pk}'),'两轮测试选手',count=1)
+
+        for mode,label,total in [('best','总分（取最佳）','133.62'),('sum','总分（相加）','230.22')]:
+            with self.subTest(mode=mode):
+                self.round.aggregation=mode
+                self.round.save()
+                freeze(a,self.host)
+                response=self.client.get(self.url,{'doc':f'results:{self.round.pk}'})
+                self.assertEqual(response.status_code,200)
+                report=''.join(p.extract_text() for p in PdfReader(BytesIO(response.content)).pages)
+                self.assertEqual(report.count('两轮测试选手'),1)
+                for text in ('预赛第1轮','预赛第2轮','96.60',label,total,'J5'):
+                    self.assertIn(text,report)
 
     def test_start_order_uses_current_compiled_rows_and_has_its_own_menu(self):
         Attempt.objects.create(round=self.round,sequence=2,bib='22',name='撤出选手',status='取消编排')

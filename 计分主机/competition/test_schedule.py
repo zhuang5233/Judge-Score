@@ -72,6 +72,16 @@ class QualificationScheduleTests(TestCase):
         bulletin = self.publish(q2, {1:26, 2:34, 3:47})
         standings = bulletin.content["standings"]
         self.assertEqual([(r["bib"],float(r["score"])) for r in standings], [("1",71),("2",59),("3",56)])
+        from .report_center import document
+        start = document(q2, "start")["start_athletes"]
+        self.assertEqual(len(start), 3)
+        self.assertTrue(all([row["round_label"] for row in person["rounds"]] == ["预一","预二"] for person in start))
+        results = document(q2, "results")
+        first = results["groups"][0]["entries"][0]
+        self.assertEqual(len(first["people"]), 1)
+        self.assertEqual([row["score"] for row in first["people"][0]["rounds"]], ["45.00","26.00"])
+        self.assertEqual(first["score"], "71.00")
+        self.assertEqual(results["total_label"], "总分（相加）")
         self.assertEqual(self.advance(q2, final).status_code, 302)
         self.assertEqual(self.bibs(final), {1})
         self.assertEqual(float(self.publish(final, {1:50}).content["standings"][0]["score"]), 50)

@@ -40,8 +40,9 @@ def workspace_context(request,page,selection,starts,active):
             latest=selection.startlist_set.filter(content__has_key="draw").order_by("-version").first()
             ctx.update(draw_block=draw_block(selection),draw_result=latest)
         if tab=="order":
-            from .report_center import start_attempts
-            ctx["start_order_rows"]=start_attempts(selection)
+            from .report_center import start_table
+            table=start_table(selection)
+            ctx.update(start_athletes=table["start_athletes"],multi_round=table["multi_round"])
         if tab=="dd":
             code=request.GET.get("code","").strip()
             ctx.update(code=code,dd_rows=[(key,row) for key,row in sorted(ctx["edit_dd_table"].items()) if code.lower() in key.lower()])
