@@ -110,7 +110,7 @@ def metadata(r):
 
 def identity(row, attempts):
     person=attempts[row['id']].registration if row.get('id') in attempts else None
-    return dict(bib=row['bib'],name=row['name'],unit=row['unit'],fis=person.fis if person else '',year=person.birth_year if person else None)
+    return dict(bib=row['bib'],name=row['name'],unit=row['unit'],year=person.birth_year if person else None)
 
 
 def group_identity(rows,attempts,data):
@@ -178,10 +178,10 @@ def document(r,kind):
                        roster_groups=[dict(unit=unit,rows=people) for unit,people in by_unit.items()])
         return context
     if kind=='start':
-        rows=list(start_attempts(r).select_related('registration'))
+        rows=list(start_attempts(r))
         if not rows: raise ValueError('本轮尚未编排出场')
         starts=[dict(jump=a.jump,sequence=a.sequence,bib=a.bib,name=a.name,unit=a.unit,team=a.team,
-                     fis=a.registration.fis if a.registration else '',code=a.code,
+                     code=a.code,
                      ramp=' / '.join(filter(None,(a.ramp,a.right_ramp))),
                      dd_text=difficulty(a.dd) if a.dd is not None else '待申报') for a in rows]
         context.update(complete=True,source=dict(type='start',round=r.pk),starts=starts,
@@ -210,7 +210,7 @@ def document(r,kind):
                 rows=[x for x in stage_data['rows'] if (x['team'] if r.discipline=='AET' else x['bib'])==ranked['bib']]
                 if not rows:raise ValueError('总成绩缺少对应阶段的成绩明细')
                 selected=effective_rows(rows,stage.round)
-                chosen=[{**jump(x,stage_data),**{k:v for k,v in identity(x,stage_attempts).items() if k in ('fis','year')}} for x in selected]
+                chosen=[{**jump(x,stage_data),'year':identity(x,stage_attempts)['year']} for x in selected]
                 person=group_identity(selected,stage_attempts,stage_data)
                 normal=next((row for row in chosen if not row['exception']),None)
                 if normal:normal['show_total']=True
@@ -230,7 +230,7 @@ def document(r,kind):
             rows=by_unit[ranked['bib']]
             group=('晋级'+r.next_phase if ranked['bib'] in qualified else '未晋级') if qualification else ''
             counted={row['id'] for row in effective_rows(rows,r)}
-            jumps=[{**jump(row,data),'counted':row['id'] in counted,**{k:v for k,v in identity(row,attempts).items() if k in ('fis','year')}} for row in rows]
+            jumps=[{**jump(row,data),'counted':row['id'] in counted,'year':identity(row,attempts)['year']} for row in rows]
             grouped[group].append(dict(rank=ranked['rank'],identity=group_identity(rows,attempts,data),jumps=jumps,multi_jump=r.jumps>1,show_round_score=r.discipline!='AET' and (len(jumps)>1 or number(ranked['score'],2)!=jumps[0]['score']),score=number(ranked['score'],2),tie=ties.get(ranked['bib'],''),team=ranked['bib'] if r.discipline=='AET' else ''))
         context['groups']=[dict(label=label,entries=entries) for label,entries in grouped.items()]
     entries=[row for group in context['groups'] for row in group['entries']]

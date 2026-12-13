@@ -3,7 +3,7 @@
 <table>
   <colgroup><col style="width:7%"><col style="width:27%"><col style="width:10%"><col style="width:16%"><col style="width:15%"><col style="width:25%"></colgroup>
   <thead>
-    <tr><th class="unitTitle" colspan="6">{{unit.unit|default:"未登记单位"}} <span>{{unit.rows|length}} 人</span></th></tr>
+    <tr><th class="unitTitle" colspan="6"><div class="unitHeading"><span class="unitLabel">{{unit.unit|default:"未登记单位"}}</span><span class="unitCount">{{unit.rows|length}} 人</span></div></th></tr>
     <tr><th>序号</th><th>姓名</th><th>性别</th><th>队号／位置</th><th>BIB</th><th>{% if kind == 'bib' %}签领{% else %}核对／备注{% endif %}</th></tr>
   </thead>
   <tbody>{% for row in unit.rows %}

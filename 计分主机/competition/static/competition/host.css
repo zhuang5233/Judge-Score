@@ -83,3 +83,5 @@
 @media(prefers-reduced-motion:reduce){.judgeLayout{animation:none}.judgeDesk button,.judgeDesk a{transition:none}}
 
 .hostLogin .brand>img{display:block;width:228px;height:76px;object-fit:contain;filter:brightness(0) invert(1)}
+
+.startGroup td{border-top:2px solid var(--line)}

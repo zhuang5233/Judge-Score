@@ -37,8 +37,11 @@ class ReportCenterTests(TestCase):
         self.assertEqual(row['total'],'26.2')
         self.assertEqual(row['score'],'133.62')
         html=render_document(context,fmt='html')
-        for text in ('J1','J5','Air','Form','LDG','DION Gabriel','2538222','2005','133.62'):
+        for text in ('J1','J5','Air','Form','LDG','DION Gabriel','2005','133.62'):
             self.assertIn(text,html)
+        self.assertNotIn('2538222',html)
+        self.assertNotIn('FIS 编号',html)
+        self.assertIn('<th class="jumpCode">动作代码</th><th class="num">DD</th><th>总分</th>',html)
         self.assertNotIn('逐跳裁判明细',html)
         self.assertNotIn('规则依据',html)
         payload=render_document(context)
@@ -164,11 +167,11 @@ class ReportCenterTests(TestCase):
         freeze(a,self.host)
         html=render_document(document(r,'results'),fmt='html')
         empty=html.split('<tr class="blankResult">')[1].split('</tr>')[0]
-        self.assertIn('FIS2',empty)
+        self.assertNotIn('FIS2',empty)
         self.assertIn('2002',empty)
         total=render_document(document(r,'overall'),fmt='html')
         for n in range(1,4):
-            self.assertIn(f'FIS{n}',total)
+            self.assertNotIn(f'FIS{n}',total)
             self.assertIn(str(2000+n),total)
             self.assertIn(f'独立成员{n}',total)
 
@@ -292,7 +295,9 @@ class ReportCenterTests(TestCase):
         from .report_center import document,render_document
         context=document(self.round,'start')
         self.assertEqual([row['bib'] for row in context['starts']],['21'])
-        self.assertIn('出发顺序',render_document(context,fmt='html'))
+        html=render_document(context,fmt='html')
+        self.assertIn('出发顺序',html)
+        self.assertNotIn('<th>跳次</th>',html)
         self.assertContains(self.client.get(f'/?page=start-orders&round={self.round.pk}'),f'data-report="start:{self.round.pk}"')
         self.assertNotContains(self.client.get(f'/?page=reports&round={self.round.pk}'),f'data-report="start:{self.round.pk}"')
         draw=self.client.get(f'/?page=starts&tab=draw&round={self.round.pk}')

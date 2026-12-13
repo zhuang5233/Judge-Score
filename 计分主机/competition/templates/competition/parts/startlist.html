@@ -6,6 +6,6 @@
   </div>
 </header>
 <div class="tableScroll"><table>
-  <thead><tr><th>跳次</th><th>顺序</th><th>号码布</th><th>姓名／组合</th><th>单位</th><th>动作</th><th>DD</th><th>台号</th></tr></thead>
-  <tbody>{% for row in start_order_rows %}<tr><td>{{row.jump}}</td><td>{{row.sequence}}</td><td>{{row.bib}}</td><td>{{row.name}}</td><td>{{row.unit}}</td><td>{{row.code}}</td><td>{{row.dd|default_if_none:"待申报"}}</td><td>{{row.ramp}}{% if row.right_ramp %} / {{row.right_ramp}}{% endif %}</td></tr>{% empty %}<tr><td colspan="8">本轮尚未编排出场</td></tr>{% endfor %}</tbody>
+  <thead><tr><th>顺序</th><th>号码布</th><th>姓名／组合</th><th>单位</th><th>动作</th><th>DD</th><th>台号</th></tr></thead>
+  <tbody>{% for row in start_order_rows %}<tr{% ifchanged row.jump %}{% if not forloop.first %} class="startGroup"{% endif %}{% endifchanged %}><td>{{row.sequence}}</td><td>{{row.bib}}</td><td>{{row.name}}</td><td>{{row.unit}}</td><td>{{row.code}}</td><td>{{row.dd|default_if_none:"待申报"}}</td><td>{{row.ramp}}{% if row.right_ramp %} / {{row.right_ramp}}{% endif %}</td></tr>{% empty %}<tr><td colspan="7">本轮尚未编排出场</td></tr>{% endfor %}</tbody>
 </table></div>
