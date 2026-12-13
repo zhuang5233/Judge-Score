@@ -8,7 +8,6 @@ from django.template.loader import render_to_string
 from django.views.decorators.http import require_POST
 from .models import Attempt, Event, Round, StartList
 from .pairing import scoped_rounds
-from .reports import ENTRY_NAME_HEADING
 from django.utils import timezone
 
 @staff_member_required
@@ -42,7 +41,7 @@ def issue_startlist(request,pk):
 @staff_member_required
 def startlist(request,pk,fmt):
     edition=get_object_or_404(StartList,pk=pk,round__in=scoped_rounds(request.user,Round.objects.all()))
-    html=render_to_string("competition/startlist.html",dict(d=edition.content,edition=edition,name_heading=ENTRY_NAME_HEADING[edition.round.discipline]))
+    html=render_to_string("competition/startlist.html",dict(d=edition.content,edition=edition))
     if fmt=="html":
         return HttpResponse(html)
     if fmt=="pdf":

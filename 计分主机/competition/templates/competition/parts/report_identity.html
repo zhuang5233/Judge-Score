@@ -1,0 +1,4 @@
+{% load report_names %}
+{% if discipline != "AE" %}<td{% if rowspan %} rowspan="{{rowspan}}"{% endif %}{% if detail %} class="identity"{% endif %}>{{person.unit}}</td>{% endif %}
+<td class="{% if detail %}identity {% endif %}name"{% if rowspan %} rowspan="{{rowspan}}"{% endif %}>{{person.name|report_name:discipline}}{% if show_jump %}<br><small>第 {{person.jump}} 跳</small>{% endif %}</td>
+{% if discipline == "AE" %}<td{% if rowspan %} rowspan="{{rowspan}}"{% endif %}{% if detail %} class="identity"{% endif %}>{{person.unit}}</td>{% endif %}

@@ -18,7 +18,7 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 from .models import Advancement, Attempt, Bulletin, ReportBook, Round
-from .reports import ENTRY_NAME_HEADING, detail_groups, sync_details
+from .reports import detail_groups, sync_details
 from .printing import print_events
 
 KINDS={'start':'出发顺序','results':'分轮成绩','overall':'总成绩','confirm':'运动员确认单','bib':'BIB 号码布分配单'}
@@ -177,9 +177,6 @@ def document(r,kind):
         context.update(complete=True,phase='',start_time='',source=dict(type='roster',round=r.pk),
                        roster_groups=[dict(unit=unit,rows=people) for unit,people in by_unit.items()])
         return context
-    context['name_heading'] = ENTRY_NAME_HEADING[r.discipline]
-    if r.discipline=='AET' and kind in ('results','overall'):
-        context['name_heading'] = '队伍及队员姓名'
     if kind=='start':
         rows=list(start_attempts(r).select_related('registration'))
         if not rows: raise ValueError('本轮尚未编排出场')
