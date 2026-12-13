@@ -14,11 +14,12 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .models import Event, Device, Meeting, Official, Round
+from .printing import SECRETARY
 from .team_declarations import portal_origin
 
 
 def positions(count):
-    return [*(f"J{i}" for i in range(1,count+1)), "裁判长", "播报员"]
+    return [*(f"J{i}" for i in range(1,count+1)), "裁判长", "播报员", SECRETARY]
 
 
 def terminal_rows(devices, origin):
@@ -76,7 +77,8 @@ def issue(request,pk):
     account=get_user_model()(username="terminal-"+secrets.token_hex(12),is_staff=True,first_name=name)
     account.set_unusable_password()
     account.save()
-    account.groups.set([Group.objects.get(name=pos)])
+    group = Group.objects.get_or_create(name=pos)[0] if pos==SECRETARY else Group.objects.get(name=pos)
+    account.groups.set([group])
     device=device or Device(event=event,position=pos)
     device.account=account
     device.official=official

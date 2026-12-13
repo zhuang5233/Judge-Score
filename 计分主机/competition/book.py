@@ -13,13 +13,19 @@ def pdf_response(payload,name):
 @staff_member_required
 @xframe_options_sameorigin
 def frozen_book(request,pk):
+    from .printing import print_events, secretary_device
     from .views import role
     from .pairing import scoped_rounds
     from .models import Round
-    if role(request.user) not in ("管理员","播报员","裁判长"): return HttpResponse(status=403)
-    book=get_object_or_404(ReportBook,pk=pk,event_id__in=scoped_rounds(request.user,Round.objects.all()).values("event_id"))
+    if secretary_device(request.user):
+        book=get_object_or_404(ReportBook,pk=pk,event__in=print_events(request.user))
+    else:
+        if role(request.user) not in ("管理员","播报员","裁判长"): return HttpResponse(status=403)
+        book=get_object_or_404(ReportBook,pk=pk,event_id__in=scoped_rounds(request.user,Round.objects.all()).values("event_id"))
     name=book.manifest["filename"] if "filename" in book.manifest else book.manifest["title"]+f"_v{book.version}" if "title" in book.manifest else f"book-{book.event_id}-v{book.version}"
-    return pdf_response(book.payload,name)
+    response=pdf_response(book.payload,name)
+    response["Cache-Control"]="no-store, private"
+    return response
 
 @staff_member_required
 def assemble(request,pk):

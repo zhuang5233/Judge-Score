@@ -8,6 +8,7 @@ from django.views.decorators.http import require_POST
 from .models import Meeting, Event, Round, VenueMeasure, ReportBook, Official, RoundOfficial
 from .setup import EventForm
 from .workspace import NAV
+from .printing import print_events
 from .course_forms import CourseForm,Kickers,kicker_initial
 
 KINDS={"AE":"个人","AET":"混合团体","AES":"双人同步"}
@@ -82,15 +83,17 @@ def switch(request,pk):
 
 @staff_member_required
 def combined(request,pk):
-    if not request.user.is_superuser:return HttpResponse(status=403)
+    scope=print_events(request.user)
     from pypdf import PdfWriter
     from io import BytesIO
-    m=get_object_or_404(Meeting,pk=pk)
-    ids=request.GET.getlist("edition")
+    m=get_object_or_404(Meeting,pk=pk,pk__in=scope.values("meeting_id"))
+    ids=[value for value in request.GET.getlist("edition") if value]
     if any(not value.isdecimal() for value in ids):return HttpResponse("成绩册版号无效",status=400)
-    books=list(ReportBook.objects.filter(event__meeting=m,pk__in=ids).select_related("event").order_by("event_id"))
+    books=list(ReportBook.objects.filter(event__in=scope,event__meeting=m,pk__in=ids).select_related("event").order_by("event_id"))
     if not books or len(ids)!=len(books) or len({b.event_id for b in books})!=len(books): return HttpResponse("每场选择一个已发布版本",status=400)
     writer=PdfWriter()
     for b in books:writer.append(BytesIO(bytes(b.payload)),outline_item=f"{b.event.title} v{b.version}")
     output=BytesIO();writer.write(output);output.seek(0)
-    return FileResponse(output,content_type="application/pdf")
+    response=FileResponse(output,content_type="application/pdf",filename=f"{m.title}-成绩册.pdf")
+    response["Cache-Control"]="no-store, private"
+    return response

@@ -32,7 +32,7 @@
       const encoded=disposition?.match(/filename\*=utf-8''([^;]+)/i);
       const plain=disposition?.match(/filename="([^"]+)"/i);
       download.download=encoded?decodeURIComponent(encoded[1]):plain?plain[1]:'成绩册.pdf';download.href=objectUrl;download.hidden=false;
-      status.textContent=data.get('op')==='publish'?'正式文件已生成'+(data.get('directory').trim()?'，已保存到主机目录':''):'预览已更新';
+      status.textContent=data.get('op')==='publish'?'正式文件已生成'+(data.get('directory')?.trim()?'，已保存到主机目录':''):'预览已更新';
       if(data.get('op')==='publish')download.click();
     }catch(error){status.dataset.error='true';status.textContent=error.message;FormFeedback.show(error.message,event.submitter);}
     finally{busy=false;buttons.forEach(button=>button.disabled=false);}

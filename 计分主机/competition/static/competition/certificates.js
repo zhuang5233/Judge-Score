@@ -6,8 +6,8 @@
  const state={data:boot.data,template:clone(boot.template),layout:clone(boot.template.layout),document:boot.document,scope:boot.data?boot.data.scope:'round',mode:query.get('mode'),rows:[],selected:new Set(),current:null,field:'name',editing:false,dirty:false,busy:false,fontReady:false,scale:1,file:null,removeBackground:false,background:boot.template.background,dateEdited:query.has('date_text')};
  const templates=new Map(boot.templates.map(t=>[String(t.id),t]));
  function status(text,error=false){$('Status').textContent=text;$('Status').dataset.error=String(error)}
- function csrf(){const cookie=document.cookie.split('; ').find(v=>v.startsWith('csrftoken='));if(!cookie)throw Error('会话校验已失效，请刷新页面');return decodeURIComponent(cookie.slice('csrftoken='.length))}
- async function post(url,data){const response=await fetch(url,{method:'POST',headers:{'X-CSRFToken':csrf()},body:data});if(!response.ok){const type=response.headers.get('Content-Type');if(type&&type.includes('application/json'))throw Error((await response.json()).error);throw Error('操作未完成，请刷新后重试')}return response}
+ const csrf=root.querySelector('input[name=csrfmiddlewaretoken]').value;
+ async function post(url,data){const response=await fetch(boot.prefix+url,{method:'POST',headers:{'X-CSRFToken':csrf},body:data});if(!response.ok){const type=response.headers.get('Content-Type');if(type&&type.includes('application/json'))throw Error((await response.json()).error);throw Error('操作未完成，请刷新后重试')}return response}
  function queue(){return state.rows.filter(row=>state.selected.has(row.key))}
  function current(){return state.rows.find(row=>row.key===state.current)}
  function field(){const value=state.layout.fields.find(v=>v.key===state.field);if(!value)throw Error('模板缺少字段 '+state.field);return value}
@@ -35,7 +35,7 @@
   for(const v of state.data.versions){const option=document.createElement('option');option.value=String(v.id);option.textContent='v'+v.version+' · '+v.time+(v.complete?'':' · 进行中');$('Source').append(option)}
   $('Source').value=String(state.data.source);$('Version').textContent='公布 v'+state.data.version+(state.data.complete?'':' · 进行中');
  }
- async function changeSource(doc,source){state.busy=true;controls();status('正在读取成绩表');try{const params=new URLSearchParams({doc});if(source)params.set('source',source);const response=await fetch(`/round/${boot.round}/certificates/data/?${params}`);if(!response.ok){if(response.headers.get('Content-Type').includes('application/json'))throw Error((await response.json()).error);throw Error('该成绩表或版本已不可用，请刷新列表')}const result=await response.json();state.data=result;state.document=result.document;if(!state.dateEdited)$('Date').value=result.date;showSource();chooseRows();status(result.label+' · v'+result.version)}catch(error){showSource();status(error.message,true)}finally{state.busy=false;controls()}}
+ async function changeSource(doc,source){state.busy=true;controls();status('正在读取成绩表');try{const params=new URLSearchParams({doc});if(source)params.set('source',source);const response=await fetch(`${boot.prefix}/round/${boot.round}/certificates/data/?${params}`);if(!response.ok){if(response.headers.get('Content-Type').includes('application/json'))throw Error((await response.json()).error);throw Error('该成绩表或版本已不可用，请刷新列表')}const result=await response.json();state.data=result;state.document=result.document;if(!state.dateEdited)$('Date').value=result.date;showSource();chooseRows();status(result.label+' · v'+result.version)}catch(error){showSource();status(error.message,true)}finally{state.busy=false;controls()}}
  $('Document').addEventListener('change',()=>changeSource($('Document').value,null));
  $('Source').addEventListener('change',()=>changeSource(state.document,$('Source').value));
  $('Mode').addEventListener('change',()=>{state.mode=$('Mode').value;chooseRows()});

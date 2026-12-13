@@ -1,0 +1,22 @@
+<section class="card">
+  <header><strong>汇编成绩册</strong></header>
+  {% if print_books %}
+    <form class="meetingBook" action="{{request.terminal_prefix}}/meet/{{selection.event.meeting_id}}/book/" target="_blank" id="printBookForm">
+      {% for event,versions in print_books %}
+      <label>{{event.title}} <select name="edition">
+        <option value="">不纳入</option>
+        {% for v in versions %}<option value="{{v.pk}}">v{{v.version}} · {{v.created|date:"m-d H:i"}}</option>{% endfor %}
+      </select></label>
+      {% endfor %}
+      <button class="btn primary">生成 PDF</button>
+    </form>
+    <script>
+    document.getElementById("printBookForm").addEventListener("submit",event=>{
+      const chosen=[...event.target.elements].some(input=>input.name==="edition" && input.value);
+      if(!chosen){event.preventDefault();FormFeedback.show("请选择至少一场比赛的报表。",event.submitter)}
+    });
+    </script>
+  {% else %}
+    <p>暂无可汇编的赛事报表。请先在打印菜单导出各场 PDF。</p>
+  {% endif %}
+</section>

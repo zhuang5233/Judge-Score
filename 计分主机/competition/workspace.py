@@ -1,14 +1,18 @@
 from decimal import Decimal
 from django.db.models import Q
 from django.http import Http404
-from .models import EventDraft,Event,Record,Device,Attempt
+from .models import Event,Record,Device,Attempt
 from .report_center import REPORT_PAGES
+
+PRINT_NAV=[*((key,label,"Printer") for key,(label,_) in REPORT_PAGES.items()),
+           ("certificates","证书打印","Printer"),("print-books","汇编成绩册","Table")]
 
 NAV=[
     ("现场",[("desk","控制台","SlidersHorizontal")]),
     ("赛事",[("library","赛事库","ClockCounterClockwise"),("rules","比赛设置","FlagBanner")]),
     ("编排",[("entries","运动员","UsersThree"),("starts","动作出场","Path")]),
-    ("成绩",[("rank","排名晋级","Table"),*((key,label,"Printer") for key,(label,kinds) in REPORT_PAGES.items()),("certificates","证书打印","Printer")]),
+    ("排名晋级",[("rank","排名晋级","Table")]),
+    ("打印",PRINT_NAV),
     ("保障",[("devices","设备链接","Plugs"),("network","网络部署","Path"),("audit","操作记录","ClipboardText")]),
 ]
 
@@ -44,6 +48,12 @@ def workspace_context(request,page,selection,starts,active):
         if tab=="preflight":
             from .preflight import checklist
             ctx["check"]=checklist(selection)
+    if selection and page=="print-books":
+        from .printing import print_events
+        event=selection.event
+        scope=print_events(request.user).filter(meeting_id=event.meeting_id) if event.meeting_id else Event.objects.none()
+        ctx["print_books"]=[(e,list(e.reportbook_set.defer("payload").order_by("-version")))
+                            for e in scope.order_by("pk") if e.reportbook_set.exists()]
     if page=="certificates" and selection:
         from .certificates import context
         ctx.update(context(request,selection))
@@ -112,7 +122,7 @@ def workspace_context(request,page,selection,starts,active):
             if event.meeting_id:grouped.setdefault(event.meeting_id,[]).append(event)
         meetings=Meeting.objects.filter(Q(pk__in=grouped)|Q(title__icontains=search)).order_by("-pk")
         ctx["library_groups"]=[dict(meeting=m,events=grouped.get(m.pk,[])) for m in meetings if m.pk in grouped or not archive_filter and not date]
-        ctx.update(archive_filter=archive_filter,date=date,drafts=EventDraft.objects.filter(title__icontains=search),events=[e for e in events if not e.meeting_id],search=search)
+        ctx.update(archive_filter=archive_filter,date=date,events=[e for e in events if not e.meeting_id],search=search)
     if selection and page=="entries":
         from .registration import entries, roster_for_edit, team_units, member_key
         query=request.GET.get("q","").strip()

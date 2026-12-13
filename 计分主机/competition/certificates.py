@@ -9,15 +9,16 @@ from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.views.decorators.http import require_GET,require_POST
 from django.views.decorators.clickjacking import xframe_options_sameorigin
-from .models import Bulletin,CertificateTemplate,Event,Round
+from .models import Bulletin,CertificateTemplate,Round
+from .printing import print_events
 from .certificate_layout import FIELDS,default_layout,validate_layout
 from .certificate_data import published_data
 
 FONT=Path(__file__).parent/'static/competition/vendor/certificate-serif.otf'
 
 
-def template_info(t):
-    return dict(id=t.pk,event=t.event_id,name=t.name,layout=t.layout,revision=t.revision,background=f'/certificate-template/{t.pk}/background/?v={t.revision}' if t.background else '')
+def template_info(t,prefix=""):
+    return dict(id=t.pk,event=t.event_id,name=t.name,layout=t.layout,revision=t.revision,background=f'{prefix}/certificate-template/{t.pk}/background/?v={t.revision}' if t.background else '')
 
 
 def documents(r):
@@ -58,16 +59,18 @@ def context(request,r):
     if item:
         try:data=document_source(item,request.GET)
         except ValueError as exc:error=str(exc)
-    templates=list(CertificateTemplate.objects.select_related('event').order_by('-updated','-pk'))
-    selected=get_object_or_404(CertificateTemplate,pk=request.GET['template']) if request.GET.get('template') else next((t for t in templates if t.event_id==r.event_id),None)
-    return dict(certificate=dict(round=r.pk,event=r.event_id,data=data,error=error,documents=choices,document=item['key'] if item else '',fields=FIELDS,templates=[{**template_info(t),'event_name':t.event.title} for t in templates],template=template_info(selected) if selected else dict(id=None,event=r.event_id,name='A4横向套打',layout=default_layout(),revision=0,background=''),defaults=dict(id=None,event=r.event_id,name='A4横向套打',layout=default_layout(),revision=0,background='')))
+    prefix=getattr(request,'terminal_prefix','')
+    available=CertificateTemplate.objects.filter(event__in=print_events(request.user))
+    templates=list(available.select_related('event').order_by('-updated','-pk'))
+    selected=get_object_or_404(available,pk=request.GET['template']) if request.GET.get('template') else next((t for t in templates if t.event_id==r.event_id),None)
+    return dict(certificate=dict(prefix=prefix,round=r.pk,event=r.event_id,data=data,error=error,documents=choices,document=item['key'] if item else '',fields=FIELDS,templates=[{**template_info(t,prefix),'event_name':t.event.title} for t in templates],template=template_info(selected,prefix) if selected else dict(id=None,event=r.event_id,name='A4横向套打',layout=default_layout(),revision=0,background=''),defaults=dict(id=None,event=r.event_id,name='A4横向套打',layout=default_layout(),revision=0,background='')))
 
 
 @staff_member_required
 @require_GET
 def data(request,pk):
-    if not request.user.is_superuser:return HttpResponse(status=403)
-    r=get_object_or_404(Round.objects.select_related('event'),pk=pk)
+    scope=print_events(request.user)
+    r=get_object_or_404(Round.objects.select_related('event').filter(event__in=scope),pk=pk)
     item=selected_document(documents(r),request.GET.get('doc',f'results:{r.pk}'))
     try:return JsonResponse(document_source(item,request.GET))
     except ValueError as exc:return JsonResponse({'error':str(exc)},status=400)
@@ -77,9 +80,9 @@ def data(request,pk):
 @require_POST
 @transaction.atomic
 def templates(request,pk):
-    if not request.user.is_superuser:return HttpResponse(status=403)
-    event=get_object_or_404(Event,pk=pk)
-    old=get_object_or_404(CertificateTemplate.objects.select_for_update(),pk=request.POST['id']) if request.POST.get('id') else None
+    scope=print_events(request.user)
+    event=get_object_or_404(scope,pk=pk)
+    old=get_object_or_404(CertificateTemplate.objects.select_for_update().filter(event__in=scope),pk=request.POST['id']) if request.POST.get('id') else None
     copy=request.POST.get('op')=='copy'
     if old and not copy and old.event_id!=event.pk:raise Http404
     if old and not copy and request.POST.get('revision')!=str(old.revision):return JsonResponse({'error':'模板已更新，请重新选择后再保存'},status=409)
@@ -102,16 +105,16 @@ def templates(request,pk):
         t.name=name;t.layout=layout;t.background=blob;t.background_type=mime
         if t.pk:t.revision+=1
         t.save()
-        return JsonResponse(template_info(t))
+        return JsonResponse(template_info(t,getattr(request,"terminal_prefix","")))
     except (ValueError,KeyError) as exc:return JsonResponse({'error':str(exc)},status=400)
 
 
 @staff_member_required
 @require_POST
 def remove_template(request,pk):
-    if not request.user.is_superuser:return HttpResponse(status=403)
+    scope=print_events(request.user)
     with transaction.atomic():
-        t=get_object_or_404(CertificateTemplate.objects.select_for_update(),pk=pk)
+        t=get_object_or_404(CertificateTemplate.objects.select_for_update().filter(event__in=scope),pk=pk)
         if str(t.revision)!=request.POST.get('revision'):return JsonResponse({'error':'模板已更新，请刷新'},status=409)
         t.delete()
     return JsonResponse({'deleted':pk})
@@ -120,8 +123,8 @@ def remove_template(request,pk):
 @staff_member_required
 @require_GET
 def background(request,pk):
-    if not request.user.is_superuser:return HttpResponse(status=403)
-    t=get_object_or_404(CertificateTemplate,pk=pk)
+    scope=print_events(request.user)
+    t=get_object_or_404(CertificateTemplate,event__in=scope,pk=pk)
     if not t.background:raise Http404
     response=HttpResponse(bytes(t.background),content_type=t.background_type)
     response['Cache-Control']='no-store, private';response['X-Content-Type-Options']='nosniff'
@@ -161,8 +164,8 @@ def render_print(context,fmt):
 @require_POST
 @xframe_options_sameorigin
 def print_records(request,pk):
-    if not request.user.is_superuser:return HttpResponse(status=403)
-    r=get_object_or_404(Round.objects.select_related('event'),pk=pk)
+    scope=print_events(request.user)
+    r=get_object_or_404(Round.objects.select_related('event').filter(event__in=scope),pk=pk)
     item=selected_document(documents(r),request.POST.get('doc',f'results:{r.pk}'))
     try:
         info=document_source(item,request.POST);variants=info['variants'];scope=request.POST['scope'];mode=request.POST['mode']

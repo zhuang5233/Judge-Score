@@ -4,6 +4,7 @@ from django.core.exceptions import ValidationError
 from django.shortcuts import redirect
 
 from .views import desk
+from .printing import secretary_device, station
 
 
 class HostAuthenticationForm(AuthenticationForm):
@@ -26,6 +27,8 @@ class HostLogin(LoginView):
 
 
 def workspace_entry(request):
+    if secretary_device(request.user):
+        return station(request)
     # Explicit workspace links must keep their destination when opened in a seat session.
     if "page" in request.GET and not (request.user.is_superuser and request.user.is_staff):
         return redirect_to_login(request.get_full_path(), login_url="/host/")

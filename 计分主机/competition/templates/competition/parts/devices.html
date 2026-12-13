@@ -2,7 +2,7 @@
 <form method="post" action="/event/{{selection.event_id}}/issue/">{% csrf_token %}<input type="hidden" name="round" value="{{selection.pk}}"><input type="hidden" name="association" value="1">
 <label>终端岗位 <select name="position" id="terminal-position">{% for pos in positions %}<option>{{pos}}</option>{% endfor %}</select></label>
 <label>关联人员 <select name="official" id="terminal-official"><option value="">手动填写姓名</option>{% for o in officials %}<option value="{{o.pk}}" data-position="{{o.position}}" data-category="{{o.category}}" data-panel="{% if o.pk in panel %}1{% endif %}">{{o.name}} · {{o.position}}{% if o.unit %} · {{o.unit}}{% endif %}{% if o.pk in panel %}（本轮）{% endif %}</option>{% endfor %}</select></label>
-<label id="terminal-name-label">姓名 <input name="name" id="terminal-name" maxlength="80" required placeholder="裁判或播报员姓名"></label>
+<label id="terminal-name-label">姓名 <input name="name" id="terminal-name" maxlength="80" required placeholder="岗位人员姓名"></label>
 <button class="btn primary">生成岗位入口</button></form>
 {% if entry_url %}<p>所有岗位电脑使用同一地址　<strong>{{entry_url}}</strong></p>{% else %}<p>连接场内网络并启动场内服务后，此处会显示终端地址。</p>{% endif %}
 </section>

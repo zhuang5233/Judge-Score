@@ -20,7 +20,7 @@
 .managementDetails>summary{font-size:14px;font-weight:500;min-height:32px;display:flex;align-items:center;gap:8px;cursor:pointer}.managementChevron{flex:none;transform:rotate(-90deg);transition:transform 160ms ease-out}.managementDetails[open]>summary>.managementChevron{transform:rotate(0deg)}
 .managementDetails[open]>.meetingForm{margin-top:16px}.host .card.managementDetails{padding:16px 24px}.meetingBook{gap:12px!important}.meetingBook label{display:flex;align-items:center;gap:8px}
 .host .hostLibrary{overflow:visible}.hostLibrary>header{margin-bottom:16px}.host .card .libraryFilter{display:flex;gap:8px;margin:0 0 16px}.libraryFilter [name=q]{flex:1;min-width:160px;max-width:440px}
-.libraryFilter input,.libraryFilter select,.libraryFilter button{min-height:40px}.hostLibrary .libraryBackup{margin-bottom:16px}.libraryTools label{display:flex;align-items:center;gap:8px}.libraryTools input{min-height:40px}.managementNote{margin:8px 0 12px}
+.libraryFilter input,.libraryFilter select,.libraryFilter button{min-height:40px}.libraryTools label{display:flex;align-items:center;gap:8px}.libraryTools input{min-height:40px}.managementNote{margin:8px 0 12px}
 .meetingEntry{border:1px solid var(--line);border-radius:4px;margin-bottom:12px;background:white}
 .meetingEntry>summary{display:flex;align-items:center;gap:12px;min-height:72px;padding:16px;cursor:pointer;list-style:none}.meetingEntry>summary::-webkit-details-marker{display:none}.meetingEntry[open]>summary>.managementChevron{transform:rotate(0deg)}
 .meetingEntry summary strong{font-size:15px;font-weight:600}.meetingEntry small{margin-top:4px}.meetingCount{margin-left:auto;font-size:13px;color:var(--soft);white-space:nowrap}.meetingEntry[open]>summary{border-bottom:1px solid var(--line)}
@@ -33,3 +33,13 @@
 @media(max-width:960px){.meetingFields{grid-template-columns:repeat(2,minmax(0,1fr))}.courseGrid{grid-template-columns:minmax(0,1fr)}.libraryTableWrap th:nth-child(2){width:28%}.libraryTableWrap th:nth-child(3){width:24%}.libraryTableWrap th,.libraryTableWrap td{padding:12px 8px}}
 @media(max-width:700px){.meetingFields{grid-template-columns:1fr;gap:12px}.meetingFields>[data-field=title]{grid-column:auto}.meetingFields input,.meetingFields select,.courseTable input,.libraryFilter input,.libraryFilter select,.libraryTools input{font-size:16px;min-height:44px}.host .courseTable th,.host .courseTable td{padding:8px 4px}.courseHeading{align-items:flex-start;flex-direction:column;gap:4px}.host .courseTable button{min-height:44px}.meetingSave{align-items:flex-start;flex-direction:column;gap:8px}.meetingEntry>summary{padding:12px}.meetingCount{font-size:12px}.libraryTableWrap{overflow-x:auto}.libraryTableWrap>table{min-width:640px}.rowActions{position:static;box-shadow:none;width:136px}.libraryActions{white-space:normal}.libraryFilter>*{flex:1}.libraryTools input[type=file]{max-width:100%}.deleteCounts{grid-template-columns:repeat(2,1fr)}.rowMenu>summary{min-height:44px}.meetingTools>a,.libraryActions>.btn{min-height:44px;display:inline-flex;align-items:center}}
 @media(prefers-reduced-motion:reduce){.meetingPage .workspace,.hostLibrary{animation:none}.meetingPage button,.managementDetails button,.hostLibrary button,.hostLibrary a,.deleteReview .btn,.managementChevron{transition:none}}
+
+.libraryHeader,.libraryActionsBar,.libraryBackup>header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.libraryHeader h2,.libraryBackup h2,.libraryBackup h3{margin:0}
+.libraryActionsBar{justify-content:flex-end}
+.host dialog.libraryBackup{width:min(690px,calc(100% - 24px));max-width:none;padding:20px;background:#fff}
+.libraryBackupSection{margin:12px 0 0;padding:14px 0 0;border-top:1px solid var(--line)}
+.libraryBackupSection h3{font-size:15px}
+.host .libraryBackupSection form.libraryTools{display:flex!important;gap:8px}
+.libraryBackup .managementNote{margin:12px 0 0;font-size:13px;color:var(--soft)}
+@media(max-width:700px){.libraryHeader{gap:8px}.libraryActionsBar .btn,.libraryBackup button{min-height:44px}.libraryBackup .libraryTools{align-items:stretch}}

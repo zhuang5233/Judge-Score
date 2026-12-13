@@ -17,12 +17,13 @@ from django.utils import timezone
 from django.utils.http import content_disposition_header
 from django.views.decorators.clickjacking import xframe_options_sameorigin
 
-from .models import Advancement, Attempt, Bulletin, Event, ReportBook, Round
+from .models import Advancement, Attempt, Bulletin, ReportBook, Round
 from .reports import detail_groups, sync_details
+from .printing import print_events
 
 KINDS={'start':'出发顺序','results':'分轮成绩','overall':'总成绩','confirm':'运动员确认单','bib':'BIB 号码布分配单'}
 REPORT_PAGES={
-    'reports':('成绩',('overall','results')),
+    'reports':('成绩公告',('overall','results')),
     'start-orders':('出发顺序',('start',)),
     'athlete-confirmation':('运动员确认单',('confirm',)),
     'bib-assignment':('BIB 号码布分配单',('bib',)),
@@ -268,7 +269,7 @@ def filename(event,contexts,version=None):
 @staff_member_required
 @xframe_options_sameorigin
 def output(request,pk):
-    if not request.user.is_superuser:return HttpResponse(status=403)
+    events=print_events(request.user)
     if request.method not in ('GET','POST'):return HttpResponse(status=405)
     query=request.POST if request.method=='POST' else request.GET
     keys=query.getlist('doc')
@@ -277,7 +278,7 @@ def output(request,pk):
     publish=request.method=='POST' and query.get('op')=='publish'
     try:
         with transaction.atomic():
-            event=get_object_or_404(Event.objects.select_for_update() if publish else Event.objects,pk=pk)
+            event=get_object_or_404(events.select_for_update() if publish else events,pk=pk)
             contexts=[];ordered=[]
             for index,key in enumerate(keys):
                 match=re.fullmatch(r'(start|results|overall|confirm|bib):([1-9][0-9]*)',key)
@@ -306,7 +307,7 @@ def output(request,pk):
                     version=last.version+1 if last else 1
                     book=ReportBook.objects.create(event=event,version=version,manifest=dict(fingerprint=digest,title=filename(event,contexts),filename=filename(event,contexts,version),documents=[dict(kind=c['kind'],group=c['group'],phase=c['phase'],source=c['source']) for c in contexts]),issuer=request.user,payload=payload,sha256=sha256(payload).hexdigest())
             if publish:
-                directory=query.get('directory',event.report_directory).strip()
+                directory=query.get('directory',event.report_directory).strip() if request.user.is_superuser else ''
                 if directory:
                     destination=Path(directory).expanduser()
                     if not destination.is_absolute():raise ValueError('保存地址须为主机上的绝对路径')

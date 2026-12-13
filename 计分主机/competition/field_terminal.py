@@ -17,6 +17,7 @@ from django.views.decorators.http import require_GET
 from .models import Device, Round
 from .pairing import scoped_rounds
 from .views import desk,role
+from .printing import secretary_device,station
 
 
 def bound(user):
@@ -25,6 +26,7 @@ def bound(user):
 
 
 def home(request):
+    if secretary_device(request.user): return station(request)
     if "page" in request.GET: raise Http404
     if not bound(request.user): return redirect("/join/")
     return desk(request)
@@ -43,7 +45,7 @@ def session_state(request):
 def replay(request,resource=""):
     # Only the named viewer resources can reach the loopback OBS service.
     user=request.user
-    if not bound(user) or role(user)=="播报员": return HttpResponseForbidden()
+    if not bound(user) or role(user) not in ("裁判长", *(f"J{i}" for i in range(1,8))): return HttpResponseForbidden()
     whep=resource.startswith("scoring-replay/whep")
     if request.method not in (("POST","PATCH","OPTIONS","DELETE") if whep else ("GET","HEAD")):
         return HttpResponse(status=405)

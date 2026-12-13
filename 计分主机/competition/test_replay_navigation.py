@@ -73,4 +73,4 @@ class ReplayNavigationTests(TestCase):
                 response=self.client.get('/static/competition/'+name)
                 self.assertEqual(response.status_code,200)
                 self.assertNotIn('text/html',response['Content-Type'])
-            self.assertEqual(self.client.get('/static/competition/certificates.js').status_code,404)
+            self.assertEqual(self.client.get('/static/competition/desk-live.js').status_code,404)
