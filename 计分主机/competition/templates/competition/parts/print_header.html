@@ -1,6 +1,6 @@
 <header class="reportHeader">
   <h1{% if event|length > 24 %} class="longTitle"{% endif %}>{{event}}</h1>
-  <h2>{% if kind == 'results' %}{{phase}} · 成绩公告{% elif kind == 'overall' %}总成绩公告{% elif kind == 'start' %}{{phase}} · 出发顺序{% else %}{{title}}{% endif %}{% if not complete %} · 进行中{% endif %}</h2>
+  <h2>{% if kind == 'results' %}{{result_phase}} · 成绩公告{% elif kind == 'overall' %}总成绩公告{% elif kind == 'start' %}{{phase}} · 出发顺序{% else %}{{title}}{% endif %}{% if not complete %} · 进行中{% endif %}</h2>
   <p class="group">{{group}} · {{discipline}}</p>
   {% if venue %}<p class="place">{{venue}}</p>{% endif %}
   <p class="time">{{date}}{% if start_time %}　开始 {{start_time}}{% endif %}</p>

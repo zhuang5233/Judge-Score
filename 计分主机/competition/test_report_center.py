@@ -286,8 +286,9 @@ class ReportCenterTests(TestCase):
         freeze(a,self.host)
         pdf=PdfReader(BytesIO(render_document(document(r,'results'))))
         text=''.join(p.extract_text() for p in pdf.pages)
-        self.assertIn('预赛第1轮',text)
-        self.assertIn('预赛第2轮',text)
+        self.assertIn('第一轮',text)
+        self.assertIn('第二轮',text)
+        self.assertNotIn('预赛第',text)
         self.assertEqual(text.count('未出发选手'),1)
         self.assertNotIn('总分（取最佳）',text)
 
@@ -333,8 +334,10 @@ class ReportCenterTests(TestCase):
                 self.assertEqual(response.status_code,200)
                 report=''.join(p.extract_text() for p in PdfReader(BytesIO(response.content)).pages)
                 self.assertEqual(report.count('两轮测试选手'),1)
-                for text in ('预赛第1轮','预赛第2轮','96.60',label,total,'J5'):
+                for text in ('预赛 · 成绩公告','第一轮','第二轮','96.60',label,total,'J5','Tie\u3000破平值'):
                     self.assertIn(text,report)
+                self.assertNotIn('预赛第',report)
+                self.assertNotIn('判平值',report)
 
     def test_start_order_uses_current_compiled_rows_and_has_its_own_menu(self):
         Attempt.objects.create(round=self.round,sequence=2,bib='22',name='撤出选手',status='取消编排')

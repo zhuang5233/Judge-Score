@@ -63,8 +63,8 @@ class QualificationScheduleTests(TestCase):
         self.exercise_separate(True)
 
     def test_cumulative(self):
-        q1 = self.phase("预一", target="预二", all_advance=True)
-        q2 = self.phase("预二", 1, "决赛", carry_score=True)
+        q1 = self.phase("预赛第1轮", target="预赛第2轮", all_advance=True)
+        q2 = self.phase("预赛第2轮", 1, "决赛", carry_score=True)
         final = self.phase("决赛")
         self.entries(q1, 3)
         self.publish(q1, {1:45, 2:25, 3:9})
@@ -75,11 +75,13 @@ class QualificationScheduleTests(TestCase):
         from .report_center import document
         start = document(q2, "start")["start_athletes"]
         self.assertEqual(len(start), 3)
-        self.assertTrue(all([row["round_label"] for row in person["rounds"]] == ["预一","预二"] for person in start))
+        self.assertTrue(all([row["round_label"] for row in person["rounds"]] == ["预赛第1轮","预赛第2轮"] for person in start))
         results = document(q2, "results")
+        self.assertEqual(results["result_phase"], "预赛")
         first = results["groups"][0]["entries"][0]
         self.assertEqual(len(first["people"]), 1)
         self.assertEqual([row["score"] for row in first["people"][0]["rounds"]], ["45.00","26.00"])
+        self.assertEqual([row["round_label"] for row in first["people"][0]["rounds"]], ["第一轮","第二轮"])
         self.assertEqual(first["score"], "71.00")
         self.assertEqual(results["total_label"], "总分（相加）")
         self.assertEqual(self.advance(q2, final).status_code, 302)

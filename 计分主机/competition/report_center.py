@@ -95,6 +95,18 @@ def round_label(stage,jump):
     return f"{stage.name}第{jump}轮" if stage.jumps>1 else stage.name
 
 
+def numbered_round(number):
+    digits='零一二三四五六七八九'
+    tens,ones=divmod(number,10)
+    if number<10:
+        label=digits[ones]
+    elif number<100:
+        label=(digits[tens] if tens>1 else '')+'十'+(digits[ones] if ones else '')
+    else:
+        label=str(number)
+    return f'第{label}轮'
+
+
 def start_table(r):
     current=list(start_attempts(r))
     lineups=[(stage,list(start_attempts(stage))) for stage in reversed(list(cumulative_predecessors(r)))] if current else []
@@ -283,7 +295,16 @@ def document(r,kind):
         ties=tie_values(standings)
         history=previous_report_bulletins(r)
         multi_round=bool(history) or r.jumps>1
-        context.update(multi_round=multi_round,total_label='总分（相加）' if r.aggregation=='sum' or history else '总分（取最佳）')
+        result_phase=r.name
+        round_labels={}
+        if history:
+            stages=[stage for stage,_ in history]+[r]
+            names=[re.fullmatch(r'(预赛|决赛)第([1-9][0-9]*)轮',stage.name) for stage in stages if stage.jumps==1]
+            if len(names)==len(stages) and all(names) and len({name[1] for name in names})==1:
+                result_phase=names[0][1]
+                round_labels={stage.pk:numbered_round(int(name[2])) for stage,name in zip(stages,names)}
+        context.update(result_phase=result_phase,multi_round=multi_round,
+                       total_label='总分（相加）' if r.aggregation=='sum' or history else '总分（取最佳）')
         grouped=defaultdict(list)
         prior=defaultdict(list)
         if history:
@@ -294,14 +315,15 @@ def document(r,kind):
                 earlier={a.pk:a for a in Attempt.objects.filter(round=stage).select_related('registration')}
                 for row in snapshot.content['rows']:
                     prior[key(row)].append({**jump(row,snapshot.content),'year':identity(row,earlier)['year'],
-                                            'round_label':round_label(stage,row['jump'])})
+                                            'round_label':round_labels.get(stage.pk,round_label(stage,row['jump']))})
         for ranked in standings:
             bib=ranked['bib']
             rows=by_unit[bib]
             group=('晋级'+r.next_phase if bib in qualified else '未晋级') if qualification else ''
             counted={row['id'] for row in effective_rows(rows,r)}
             current=[{**jump(row,data),'counted':row['id'] in counted,'year':identity(row,attempts)['year'],
-                      'round_label':round_label(r,row['jump'])} for row in rows]
+                      'round_label':numbered_round(row['jump']) if r.jumps>1 else round_labels.get(r.pk,r.name)}
+                     for row in rows]
             jumps=prior.pop(bib,[])+current
             score=number(ranked['score'],2)
             grouped[group].append(dict(rank=ranked['rank'],identity=group_identity(rows,attempts,data),
@@ -320,7 +342,7 @@ def document(r,kind):
                             line['cells'].extend([dict(value='',dropped=False)]*(len(context['seats'])-len(line['cells'])))
         context['groups']=[dict(label=label,entries=entries) for label,entries in grouped.items()]
     entries=[row for group in context['groups'] for row in group['entries']]
-    context['abbreviations']=[('DD','难度系数'),('J','裁判'),('LDG','着陆'),('Tie','判平值')]
+    context['abbreviations']=[('DD','难度系数'),('J','裁判'),('LDG','着陆'),('Tie','破平值')]
     outcomes={row['outcome'] for group in context['groups'] for entry in group['entries'] for row in entry['jumps']}
     context['abbreviations'] += [(key,label) for key,label in [('DNS','未出发'),('DNF','未完成'),('DSQ','取消资格')] if key in outcomes]
     context['count']=len(entries)
