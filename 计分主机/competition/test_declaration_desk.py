@@ -74,7 +74,7 @@ class DeclarationDeskTests(TestCase):
         with patch("secrets.SystemRandom.shuffle",side_effect=order):
             for n in (0,1):
                 resp=self.client.post(self.base+"draw/",dict(version=n,one_click=1),follow=True)
-                self.assertContains(resp,f"出发单 v{n+1}")
+                self.assertContains(resp,f"签序 v{n+1}")
                 sheet=StartList.objects.get(round=self.first,version=n+1)
                 for j in (1,2):
                     actual=list(Attempt.objects.filter(round=self.first,jump=j).order_by("sequence").values_list("bib",flat=True))

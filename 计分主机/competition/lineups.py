@@ -72,4 +72,4 @@ def lineup(request,pk):
                     a=Attempt.objects.create(round=r,registration=row,sequence=pos[jump],jump=jump,name=row.name,
                         bib=row.bib,unit=row.unit,team=key if slot else "",member=slot,**for_jump(row,r,jump))
                     Record.objects.create(attempt=a,operator=request.user,note=f"管理员增补本轮 · 顺序 {a.sequence}")
-    return redirect(f"/?page=starts&round={pk}")
+    return redirect(f"/?page=starts&tab=order&round={pk}")

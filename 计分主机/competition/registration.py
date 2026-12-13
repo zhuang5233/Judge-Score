@@ -3,6 +3,7 @@ import hashlib
 import json
 from io import BytesIO, StringIO
 from urllib.parse import quote
+from uuid import uuid4
 from zipfile import BadZipFile
 
 from django import forms
@@ -19,9 +20,9 @@ from openpyxl.utils import get_column_letter
 from . import teams
 from .models import Attempt, Event, Record, Registration, Round, TeamRoster
 
-COLUMNS = {"编号":"code", "姓名":"name", "单位":"unit", "性别":"sex", "号码布":"bib",
+COLUMNS = {"姓名":"name", "单位":"unit", "性别":"sex", "号码布":"bib",
            "报名种子序":"seed", "FIS编号":"fis", "出生年份":"birth_year"}
-TEAM_COLUMNS = dict(zip(teams.COLUMNS, teams.KEYS))
+TEAM_COLUMNS = {label:key for label,key in zip(teams.COLUMNS, teams.KEYS) if key!="athlete"}
 
 
 def entries(r):
@@ -61,7 +62,7 @@ class AthleteForm(forms.ModelForm):
     class Meta:
         model = Registration
         fields = tuple(COLUMNS.values())
-        labels = {"code":"运动员编号", "name":"姓名", "unit":"单位"}
+        labels = {"name":"姓名", "unit":"单位"}
 
     def __init__(self, *args, r, **kwargs):
         super().__init__(*args, **kwargs)
@@ -75,10 +76,8 @@ class AthleteForm(forms.ModelForm):
             self.add_error("sex", "性别与所选小项不符")
         elif sex: data["sex"] = sex
         existing = entries(self.r).exclude(pk=self.instance.pk)
-        for key in ("code","bib"):
-            value = data.get(key)
-            if value and existing.filter(**{key:value}).exists():
-                self.add_error(key,"本小项已使用")
+        if data.get("bib") and existing.filter(bib=data["bib"]).exists():
+            self.add_error("bib","本小项已使用")
         bib = data.get("bib")
         if bib != self.instance.bib and in_use(self.r, bib, self.instance, {"name":data.get("name"),"unit":data.get("unit")}):
             self.add_error("bib","此号码已用于本小项的其他出场记录")
@@ -107,6 +106,7 @@ def save_person(form, user):
     from .declarations import sync_entry
     row = form.save(commit=False)
     if row.pk: row.revision += 1
+    if not row.code: row.code = uuid4().hex
     row.status = "已确认"
     row.save()
     if not row.bib: drop_pending(row,user)
@@ -120,7 +120,6 @@ class MemberForm(forms.Form):
     team = forms.CharField(label="队号／组合主号",max_length=20)
     owner = forms.CharField(label="报队单位",max_length=100)
     slot = forms.ChoiceField(label="位置")
-    athlete = forms.CharField(label="运动员编号",max_length=50)
     name = forms.CharField(label="姓名",max_length=59)
     unit = forms.CharField(label="实际单位",max_length=100)
     gender = forms.ChoiceField(label="性别",choices=[("女","女"),("男","男")])
@@ -255,8 +254,10 @@ def edit(request, pk, entry=None, member=False):
                 with transaction.atomic():
                     if isinstance(form, MemberForm):
                         members = list(roster.members)
-                        if index is None: members.append(form.cleaned_data)
-                        else: members[index] = form.cleaned_data
+                        identity = uuid4().hex if index is None else members[index]["athlete"]
+                        person = dict(form.cleaned_data, athlete=identity)
+                        if index is None: members.append(person)
+                        else: members[index] = person
                         save_members(r,roster,members,request.user)
                     else: save_person(form,request.user)
                 return roster_page(r)
@@ -305,7 +306,7 @@ def template(request, pk):
     sheet.freeze_panes = "A2"
     notes = book.create_sheet("填写说明")
     notes.column_dimensions["A"].width = 90
-    for note in (scope(r),"每行一名运动员。编号在本小项内唯一，同编号再次导入会更新资料。","号码布可以留空，在运动员管理中统一编排。", "个人必填编号、姓名、单位。" if r.discipline=="AE" else "除个人号码外，各列均需填写。混团位置填 1、2、3 或替补，双人位置填左、右或替补。"):
+    for note in (scope(r),"每行一名运动员。同一小项按姓名、单位及号码布匹配已有运动员。相同姓名和单位的运动员请使用不同号码布。","号码布可以留空，在运动员管理中统一编排。", "个人必填姓名、单位。" if r.discipline=="AE" else "除个人号码外，各列均需填写。混团位置填 1、2、3 或替补，双人位置填左、右或替补。"):
         notes.append([note])
     meta=book.create_sheet("适用小项")
     meta.append([str(r.event_id),r.discipline,r.group])
@@ -332,8 +333,8 @@ def parse_file(upload,r):
     else: raise ValueError("请选择 XLSX 或 UTF-8 CSV")
     if not rows or len(rows)>5001: raise ValueError("文件为空或超过 5000 行")
     header=[str(x).strip() for x in rows[0]]
-    columns=COLUMNS if r.discipline=="AE" else TEAM_COLUMNS
-    required={"编号","姓名","单位"} if r.discipline=="AE" else set(TEAM_COLUMNS)-{"号码"}
+    columns={**COLUMNS,"编号":"code"} if r.discipline=="AE" else {**TEAM_COLUMNS,"报名编号":"athlete"}
+    required={"姓名","单位"} if r.discipline=="AE" else set(TEAM_COLUMNS)-{"号码"}
     if not required<=set(header) or set(header)-columns.keys() or len(header)!=len(set(header)):
         raise ValueError("表头与当前小项不符，请下载当前小项的模板")
     result=[]
@@ -343,6 +344,31 @@ def parse_file(upload,r):
         result.append((n,{columns[h]:str(v).strip() if v is not None else "" for h,v in zip(header,row)}))
     if not result: raise ValueError("没有可导入的运动员")
     return result
+
+
+def match_roster(rows, bib, number):
+    if bib:
+        exact = [row for row in rows if number(row)==bib]
+        rows = exact or [row for row in rows if not number(row)]
+    if len(rows)>1:
+        raise ValueError("本小项存在同名同单位运动员，请填写对应号码布")
+    return rows[0] if rows else None
+
+
+def matching_person(r,data):
+    roster=entries(r)
+    if data.get("code"):
+        return roster.filter(code=data["code"]).first()
+    rows=list(roster.filter(name=data.get("name"),unit=data.get("unit")))
+    if data.get("sex"):
+        rows=[row for row in rows if not row.sex or row.sex==data["sex"]]
+    return match_roster(rows,data.get("bib"),lambda row:row.bib)
+
+
+def matching_member(members,data):
+    fields=("team","slot","name","unit","gender")
+    rows=[row for row in members if all(row[k]==data.get(k) for k in fields)]
+    return match_roster(rows,data.get("bib"),lambda row:row["bib"])
 
 
 @staff_member_required
@@ -361,6 +387,7 @@ def upload(request,pk):
         roster=roster_for_edit(r)
         team=r.discipline!="AE"
         members={m["athlete"]:m for m in roster.members}
+        original_members=members.copy()
         versions={"roster":roster.version} if team else {}
         seen=set()
         numbers=set()
@@ -369,29 +396,36 @@ def upload(request,pk):
         errors=[]
         for line,data in raw:
             try:
-                code=data.get("athlete" if team else "code","")
-                if code in seen: raise ValueError("文件中运动员编号重复")
-                seen.add(code)
+                legacy_code=data.get("athlete" if team else "code","")
+                bib=data.get("bib","")
+                existing=None
                 if team:
-                    existing=members.get(code)
+                    existing=original_members.get(legacy_code) if legacy_code else matching_member(original_members.values(),data)
                     fields={**(existing or {}),**data}
-                    if existing and not fields.get("bib"): fields["bib"]=existing["bib"]
+                    if existing and not bib: fields["bib"]=existing["bib"]
                     form=MemberForm(fields,r=r)
+                    code=existing["athlete"] if existing else (legacy_code or uuid4().hex)
+                    if len(code)>50: raise ValueError("旧名单内部标识过长")
                 else:
-                    existing=entries(r).filter(code=code).first()
-                    versions[code]=[existing.pk,existing.revision] if existing else None
+                    existing=matching_person(r,data)
+                    versions[str(line)]=[existing.pk,existing.revision] if existing else None
                     fields={k:getattr(existing,k) for k in COLUMNS.values()} if existing else {}
                     fields.update(data)
-                    if existing and not fields.get("bib"): fields["bib"]=existing.bib
-                    form=AthleteForm(fields,r=r,instance=existing or Registration(event=r.event,discipline=r.discipline,group=r.group))
+                    if existing and not bib: fields["bib"]=existing.bib
+                    code=existing.code if existing else (legacy_code or uuid4().hex)
+                    if len(code)>50: raise ValueError("旧名单内部标识过长")
+                    form=AthleteForm(fields,r=r,instance=existing or Registration(event=r.event,discipline=r.discipline,group=r.group,code=code))
+                identity=(data.get("team"),data.get("slot"),data.get("name"),data.get("unit"),bib)
+                if code in seen or (not legacy_code and identity in seen): raise ValueError("文件中运动员重复，同名同单位请填写不同号码布")
+                seen.update((code,identity))
                 if not form.is_valid(): raise ValueError("；".join(f"{form.fields[k].label if k in form.fields else ''} {' '.join(v)}" for k,v in form.errors.items()))
                 values=form.cleaned_data
                 bib=values.get("bib")
                 if bib and bib in numbers: raise ValueError("文件中号码布重复")
                 numbers.add(bib)
-                if team: members[code]=values
+                if team: members[code]=dict(values,athlete=code)
                 else: forms_to_save.append(form)
-                preview.append((line,dict(code=code,name=values["name"],unit=values["unit"],bib=bib,team=values.get("team"),match="更新" if existing else "新增")))
+                preview.append((line,dict(name=values["name"],unit=values["unit"],bib=bib,team=values.get("team"),match="更新" if existing else "新增")))
             except ValueError as exc: errors.append(f"第 {line} 行：{exc}")
         if team: validate_members(members.values(),r)
         if confirm and batch["versions"]!=versions: return HttpResponse("预览后名单已变更，请重新上传",status=409)

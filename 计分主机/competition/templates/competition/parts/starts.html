@@ -1,5 +1,6 @@
 <div class="tabs">{% for key,label in start_tabs %}<a class="btn" href="?page=starts&amp;tab={{key}}&amp;round={{selection.pk}}">{{label}}</a>{% endfor %}</div>
-{% if start_tab == "draw" %}<section class="card"><header><h2>抽签与出场单</h2></header>{% include "competition/parts/draw.html" %}{% include "competition/parts/startlist.html" %}{% include "competition/parts/import.html" %}</section>
+{% if start_tab == "draw" %}<section class="card">{% include "competition/parts/draw.html" %}</section>
+{% elif start_tab == "order" %}<section class="card">{% include "competition/parts/startlist.html" %}{% include "competition/parts/import.html" %}</section>
 {% elif start_tab == "dd" %}{% include "competition/parts/dd_table.html" %}
 {% elif start_tab == "preflight" %}<section class="card"><header><h2>开赛检查</h2></header><p>已登记 {{check.count}} 条出场</p>{% for issue in check.issues %}<p>{{issue}}</p>{% empty %}<p>名单、动作及本场报名规则核对通过</p>{% endfor %}<p>尚未配对的岗位　{{check.unbound|join:"、"|default:"全部已配对"}}</p><a href="?page=devices&amp;round={{selection.pk}}">查看设备与席位</a></section>
 {% else %}{% include "competition/parts/team_admin.html" %}{% endif %}

@@ -1,0 +1,20 @@
+.rankToolbar,.rankActions,.rankAdvanceMain,.rankOptions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rankToolbar{justify-content:space-between;padding-bottom:12px}
+.rankToolbar p{color:var(--soft);margin:4px 0 0}
+.host .card.rankWorkspace form.rankAdvance{display:grid;gap:10px}
+.rankAdvance{margin:0 0 16px;padding:12px;background:var(--fis-page);border:1px solid var(--line)}
+.rankAdvanceMain{align-items:end}
+.rankAdvanceMain label,.rankCorrection label{display:grid;gap:4px}
+.rankWorkspace summary{cursor:pointer;min-height:36px}
+.rankAdvance summary{display:list-item;width:max-content;line-height:36px}
+.rankTable td{vertical-align:top}
+.rankCorrection form{margin-top:8px}
+.rankCorrection small,.rankCorrection .rankActions{flex-basis:100%}
+.rankCorrection input{width:7rem}
+.rankCorrection summary{display:inline-flex;align-items:center;list-style:none}
+.rankCorrection summary::-webkit-details-marker{display:none}
+@media(max-width:700px){.rankWorkspace summary{min-height:44px}.rankAdvanceMain label,.rankAdvanceMain button{width:100%}.rankAdvance input,.rankAdvance select,.rankCorrection input{font-size:16px}}
+@media(prefers-reduced-motion:no-preference){
+  .rankWorkspace details[open]>:not(summary){animation:rank-reveal 140ms ease-out}
+  @keyframes rank-reveal{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+}

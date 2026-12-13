@@ -2,12 +2,13 @@ from decimal import Decimal
 from django.db.models import Q
 from django.http import Http404
 from .models import EventDraft,Event,Record,Device,Attempt
+from .report_center import REPORT_PAGES
 
 NAV=[
     ("现场",[("desk","控制台","SlidersHorizontal")]),
     ("赛事",[("library","赛事库","ClockCounterClockwise"),("rules","比赛设置","FlagBanner")]),
     ("编排",[("entries","运动员","UsersThree"),("starts","动作出场","Path")]),
-    ("成绩",[("rank","排名晋级","Table"),("reports","成绩册","Printer"),("certificates","证书打印","Printer")]),
+    ("成绩",[("rank","排名晋级","Table"),*((key,label,"Printer") for key,(label,kinds) in REPORT_PAGES.items()),("certificates","证书打印","Printer")]),
     ("保障",[("devices","设备链接","Plugs"),("network","网络部署","Path"),("audit","操作记录","ClipboardText")]),
 ]
 
@@ -26,15 +27,17 @@ def workspace_context(request,page,selection,starts,active):
         ctx["edit_dd_table"]=event_table(selection.event)
     if selection and page=="starts":
         tab=request.GET.get("tab","declarations")
-        ctx.update(start_tab=tab,start_tabs=[("declarations","动作申报"),("draw","抽签与出场单"),("dd","DD 动作库"),("preflight","开赛检查")])
-        if tab=="declarations" or tab not in ("dd","draw","preflight"):
+        ctx.update(start_tab=tab,start_tabs=[("declarations","动作申报"),("draw","抽签"),("order","出发顺序"),("dd","DD 动作库"),("preflight","开赛检查")])
+        if tab=="declarations" or tab not in ("dd","draw","order","preflight"):
             from .team_declarations import admin_context
             ctx.update(admin_context(selection,request.GET))
         if tab=="draw":
             from .startlists import draw_block
-            latest=selection.startlist_set.order_by("-version").first()
-            ctx.update(draw_block=draw_block(selection),draw_result=latest,
-                       draw_versions=selection.startlist_set.order_by("-version"))
+            latest=selection.startlist_set.filter(content__has_key="draw").order_by("-version").first()
+            ctx.update(draw_block=draw_block(selection),draw_result=latest)
+        if tab=="order":
+            from .report_center import start_attempts
+            ctx["start_order_rows"]=start_attempts(selection)
         if tab=="dd":
             code=request.GET.get("code","").strip()
             ctx.update(code=code,dd_rows=[(key,row) for key,row in sorted(ctx["edit_dd_table"].items()) if code.lower() in key.lower()])
@@ -44,13 +47,23 @@ def workspace_context(request,page,selection,starts,active):
     if page=="certificates" and selection:
         from .certificates import context
         ctx.update(context(request,selection))
-    if page=="reports" and selection:
-        from .report_center import catalog
-        ctx["report_catalog"]=catalog(selection)
-        available=[item for item in ctx["report_catalog"] if item["available"]]
-        preferred=next((item for item in available if item["key"]==f"results:{selection.pk}"),available[0] if available else None)
-        ctx["report_default"]=preferred["key"] if preferred else ""
-        ctx["report_history"]=selection.event.reportbook_set.order_by("-version")[:30]
+    if page in REPORT_PAGES and selection:
+        from .report_center import catalog, roster_catalog
+        label,kinds=REPORT_PAGES[page]
+        items=roster_catalog(selection,kinds[0]) if kinds[0] in ("bib","confirm") else [
+            item for item in catalog(selection) if item["kind"] in kinds]
+        available=[item for item in items if item["available"]]
+        preferred=next((item for item in available if item["key"]==f"results:{selection.pk}"),None)
+        if not preferred:
+            preferred=next((item for item in available if item["round"].pk==selection.pk),None)
+        if not preferred:
+            preferred=next((item for item in available if item["round"].group==selection.group),None)
+        if not preferred and available: preferred=available[0]
+        history=(book for book in selection.event.reportbook_set.defer("payload").order_by("-version")
+                 if any(doc["kind"] in kinds for doc in book.manifest.get("documents",[])))
+        from itertools import islice
+        ctx.update(report_catalog=items,report_label=label,report_default=preferred["key"] if preferred else "",
+                   report_history=list(islice(history,30)))
     if page=="desk" and selection:
         ctx["round_is_live"]=not selection.event.meeting_id or selection.event.meeting.live_round==selection.pk
         inspect=request.GET.get("inspect")
@@ -112,11 +125,11 @@ def workspace_context(request,page,selection,starts,active):
         if team:
             roster=roster_for_edit(selection)
             for m in roster.members:
-                if not query or any(query.casefold() in str(value).casefold() for value in m.values()):
+                if not query or any(query.casefold() in str(value).casefold() for value in (m["name"],m["unit"],m["bib"])):
                     members.append(dict(m,idx=member_key(selection,m["athlete"])))
             registry=registry.exclude(code__in=team_units(roster.members,selection))
             ctx["roster_version"]=roster.version
-        registry=registry.filter(Q(name__icontains=query)|Q(code__icontains=query)|Q(bib__icontains=query)|Q(unit__icontains=query)).order_by("code")
+        registry=registry.filter(Q(name__icontains=query)|Q(bib__icontains=query)|Q(unit__icontains=query)).order_by("unit","name","pk")
         ctx.update(registry=registry,members=members,team=team,athlete_scopes=options.values(),query=query)
     if selection and page=="audit":
         from .models import DeclarationChange

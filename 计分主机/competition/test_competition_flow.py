@@ -35,6 +35,9 @@ class IndependentMeetFlow(TestCase):
         response=self.client.post(declares,dict(sheet=SimpleUploadedFile("队伍.csv",csv.encode())))
         self.assertEqual(response.status_code,302,response.content)
         self.assertFalse(Attempt.objects.filter(round=self.final).exists())
+        new_csv=f"号码布,轮次,跳次,动作,台号,栏别,DD\n{row.bib},决赛,1,custom,3,女,3.55"
+        response=self.client.post(declares,dict(sheet=SimpleUploadedFile("按号码布.csv",new_csv.encode())))
+        self.assertEqual(response.status_code,302,response.content)
         a=Attempt.objects.get(round=self.qual,registration=row)
         self.assertEqual(a.dd,Decimal("5.4060"))
         self.assertEqual(self.client.post(self.url+"draw/",dict(version="0",ordered="2 1")).status_code,302)

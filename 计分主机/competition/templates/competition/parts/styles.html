@@ -3,7 +3,9 @@
 <link rel="stylesheet" href="{% versioned_static 'competition/fis-theme.css' %}">
 <link rel="icon" type="image/png" sizes="64x64" href="{% versioned_static 'competition/brand/favicon-64.png' %}"><link rel="apple-touch-icon" href="{% versioned_static 'competition/brand/apple-touch-icon.png' %}">
 
-{% if page == "reports" %}<link rel="stylesheet" href="{% versioned_static 'competition/report-center.css' %}">{% endif %}
+{% if report_label %}<link rel="stylesheet" href="{% versioned_static 'competition/report-center.css' %}">{% endif %}
+
+{% if page == "rank" %}<link rel="stylesheet" href="{% versioned_static 'competition/ranking.css' %}">{% endif %}
 
 {% if page == "library" %}<link rel="stylesheet" href="{% versioned_static 'competition/management.css' %}">{% endif %}
 

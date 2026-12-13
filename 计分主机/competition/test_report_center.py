@@ -286,3 +286,33 @@ class ReportCenterTests(TestCase):
         self.assertIn('第 1 跳',text)
         self.assertIn('第 2 跳',text)
         self.assertNotIn('轮次成绩',text)
+
+    def test_start_order_uses_current_compiled_rows_and_has_its_own_menu(self):
+        Attempt.objects.create(round=self.round,sequence=2,bib='22',name='撤出选手',status='取消编排')
+        from .report_center import document,render_document
+        context=document(self.round,'start')
+        self.assertEqual([row['bib'] for row in context['starts']],['21'])
+        self.assertIn('出发顺序',render_document(context,fmt='html'))
+        self.assertContains(self.client.get(f'/?page=start-orders&round={self.round.pk}'),f'data-report="start:{self.round.pk}"')
+        self.assertNotContains(self.client.get(f'/?page=reports&round={self.round.pk}'),f'data-report="start:{self.round.pk}"')
+        draw=self.client.get(f'/?page=starts&tab=draw&round={self.round.pk}')
+        self.assertNotContains(draw,'打印出发顺序')
+        order=self.client.get(f'/?page=starts&tab=order&round={self.round.pk}')
+        self.assertContains(order,'DION Gabriel')
+        self.assertNotContains(order,'撤出选手')
+
+    def test_confirmation_and_bib_pdf_group_by_unit_and_share_roster_across_rounds(self):
+        Registration.objects.create(event=self.event,discipline='AE',group=self.round.group,
+                                    code='private-roster-id',name='未分配',unit='另一参赛队')
+        for kind,page in [('confirm','athlete-confirmation'),('bib','bib-assignment')]:
+            with self.subTest(kind=kind):
+                menu=self.client.get(f'/?page={page}&round={self.final.pk}')
+                self.assertContains(menu,f'data-report="{kind}:{self.round.pk}"',count=1)
+                response=self.client.get(self.url,{'doc':f'{kind}:{self.round.pk}'})
+                self.assertEqual(response.status_code,200)
+                pages=[p.extract_text() for p in PdfReader(BytesIO(response.content)).pages]
+                self.assertEqual(len(pages),2)
+                self.assertIn('DION Gabriel',pages[0])
+                self.assertIn('另一参赛队',pages[1])
+                self.assertIn('待分配',pages[1])
+                self.assertNotIn('private-roster-id',''.join(pages))

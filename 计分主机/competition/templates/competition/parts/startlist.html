@@ -1,1 +1,11 @@
-<p><a class="btn" href="/round/{{selection.pk}}/lineup/">调整本轮名单和顺序</a></p><details><summary>出发单与历史版本</summary><form method="post" action="/round/{{selection.pk}}/startlist/">{% csrf_token %}<button>根据当前名单发布出发单</button></form>{% for sheet in draw_versions %}<p>v{{sheet.version}}　<a href="/startlist/{{sheet.pk}}.html">查看名单</a>　<a href="/startlist/{{sheet.pk}}.pdf">打印 PDF</a></p>{% endfor %}</details>
+<header>
+  <strong>{{selection.group}} · {{selection.name}}</strong>
+  <div class="tabs">
+    <a class="btn primary" href="/round/{{selection.pk}}/lineup/">调整名单与顺序</a>
+    <a class="btn" href="/?page=start-orders&amp;round={{selection.pk}}">打印出发顺序</a>
+  </div>
+</header>
+<div class="tableScroll"><table>
+  <thead><tr><th>跳次</th><th>顺序</th><th>号码布</th><th>姓名／组合</th><th>单位</th><th>动作</th><th>DD</th><th>台号</th></tr></thead>
+  <tbody>{% for row in start_order_rows %}<tr><td>{{row.jump}}</td><td>{{row.sequence}}</td><td>{{row.bib}}</td><td>{{row.name}}</td><td>{{row.unit}}</td><td>{{row.code}}</td><td>{{row.dd|default_if_none:"待申报"}}</td><td>{{row.ramp}}{% if row.right_ramp %} / {{row.right_ramp}}{% endif %}</td></tr>{% empty %}<tr><td colspan="8">本轮尚未编排出场</td></tr>{% endfor %}</tbody>
+</table></div>

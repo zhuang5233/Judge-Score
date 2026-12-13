@@ -128,10 +128,12 @@ def import_sheet(request,r):
         except (BadZipFile,OSError) as exc:raise ValueError("表格文件无效") from exc
     else:data=list(csv.reader(StringIO(upload.read().decode("utf-8-sig"))))
     if not 1<len(data)<=5001:raise ValueError("文件应有表头及 1 至 5000 条申报")
-    columns=["编号","轮次","跳次","动作","台号","栏别","DD"]
+    header=list(data[0])
+    by_bib=header[0:1]==["号码布"]
+    columns=["号码布" if by_bib else "编号","轮次","跳次","动作","台号","栏别","DD"]
     has_right=list(data[0])==columns+["右侧台号"]
     if not has_right and list(data[0])!=columns:raise ValueError("请按页面列名和顺序填写表头")
-    roster={row.code:row for row in entries(r)}
+    roster={(row.bib if by_bib else row.code):row for row in entries(r) if not by_bib or row.bib}
     targets={stage.name:stage for stage in Round.objects.filter(event=r.event,discipline=r.discipline,group=r.group)}
     used=set()
     for n,values in enumerate(data[1:],2):
@@ -141,7 +143,7 @@ def import_sheet(request,r):
             row=roster.get(code)
             target=targets.get(stage)
             jump=int(jump)
-            if not row or not target or not 1<=jump<=target.jumps:raise ValueError("编号、轮次或跳次未匹配")
+            if not row or not target or not 1<=jump<=target.jumps:raise ValueError("号码布、轮次或跳次未匹配")
             key=(row.pk,target.pk,jump)
             if key in used:raise ValueError("本表重复申报同一跳")
             used.add(key)

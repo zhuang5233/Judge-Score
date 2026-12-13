@@ -1,9 +1,10 @@
 from collections import defaultdict
-from copy import copy,deepcopy
+from copy import copy
 from decimal import Decimal, ROUND_DOWN
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+from math import ceil
 import json
 import re
 
@@ -19,7 +20,13 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from .models import Advancement, Attempt, Bulletin, Event, ReportBook, Round
 from .reports import detail_groups, sync_details
 
-KINDS={'start':'出发单','results':'分轮成绩','overall':'总成绩'}
+KINDS={'start':'出发顺序','results':'分轮成绩','overall':'总成绩','confirm':'运动员确认单','bib':'BIB 号码布分配单'}
+REPORT_PAGES={
+    'reports':('成绩',('overall','results')),
+    'start-orders':('出发顺序',('start',)),
+    'athlete-confirmation':('运动员确认单',('confirm',)),
+    'bib-assignment':('BIB 号码布分配单',('bib',)),
+}
 
 
 def number(value, places=1):
@@ -62,9 +69,36 @@ def catalog(selection):
             b=r.bulletin_set.order_by('-version').first()
             rows.append(dict(key=f'results:{r.pk}',kind='results',label=group+' · '+r.name,round=r,available=bool(b),reason='尚无已公布成绩'))
         for r in stages:
-            rows.append(dict(key=f'start:{r.pk}',kind='start',label=group+' · '+r.name+'出发单',round=r,available=r.startlist_set.exists(),reason='请先确定并发布出发单'))
+            rows.append(dict(key=f'start:{r.pk}',kind='start',label=group+' · '+r.name,round=r,available=start_attempts(r).exists(),reason='本轮尚未编排出场'))
     for index,item in enumerate(rows,1):item['order']=index
     return rows
+
+
+def start_attempts(r):
+    return Attempt.objects.filter(round=r).exclude(status='取消编排').order_by('jump','sequence')
+
+
+def roster_rows(r):
+    from .registration import entries, roster_for_edit, team_units
+    registry=entries(r).exclude(status='退赛')
+    members=roster_for_edit(r).members if r.discipline!='AE' else []
+    if members:
+        registry=registry.exclude(code__in=team_units(members,r))
+    rows=[dict(name=m['name'],unit=m['unit'],sex=m['gender'],bib=m['bib'],
+               position=f"{m['team']} / {m['slot']}") for m in members]
+    rows.extend(dict(name=row.name,unit=row.unit,sex=row.sex,bib=row.bib,position='') for row in registry)
+    def bib_key(row):
+        return tuple((0,int(part)) if part.isdecimal() else (1,part.casefold())
+                     for part in re.split(r'(\d+)',row['bib']))
+    return sorted(rows,key=lambda row:(row['unit'],not row['bib'],bib_key(row),row['name']))
+
+
+def roster_catalog(selection,kind):
+    stages=list(selection.event.round_set.filter(discipline=selection.discipline).order_by('group','pk'))
+    groups={stage.group:stage for stage in reversed(stages)}
+    return [dict(key=f'{kind}:{stage.pk}',kind=kind,label=group,round=stage,
+                 available=bool(roster_rows(stage)),reason='本组尚无运动员',order=index)
+            for index,(group,stage) in enumerate(sorted(groups.items()),1)]
 
 
 def metadata(r):
@@ -130,19 +164,30 @@ def document(r,kind):
     if kind not in KINDS:raise ValueError('报表类型无效')
     event=r.event
     stamp=timezone.localtime()
-    context=dict(kind=kind,title=KINDS[kind],event=event.title,venue=event.venue,date=event.date_range,group=r.group,phase=r.name,discipline=r.discipline,start_time=timezone.localtime(r.start_time).strftime('%H:%M') if r.start_time else '',created=stamp.strftime('%Y-%m-%d %H:%M'),groups=[],starts=[],complete=False,source={},**metadata(r))
-    attempts={a.pk:a for a in Attempt.objects.filter(round=r).select_related('registration')}
-    if kind=='start':
-        edition=r.startlist_set.order_by('-version').first()
-        if not edition:raise ValueError('本轮尚未发布出发单')
-        context.update(complete=True,source=dict(type='start',id=edition.pk,version=edition.version),starts=deepcopy(edition.content['rows']))
-        by_bib={a.bib:a for a in attempts.values()}
-        for row in context['starts']:
-            a=by_bib.get(row['bib']);p=a.registration if a else None
-            row.update(fis=p.fis if p else '',year=p.birth_year if p else None,dd_text=difficulty(row['dd']) if row['dd']!='待申报' else '待申报')
-        context['count']=len({row['team'] if r.discipline=='AET' else row['bib'] for row in context['starts']})
-        context['units']=len({row['unit'] for row in context['starts']})
+    event_title=event.meeting.title if event.meeting_id else event.title
+    venue=" · ".join(dict.fromkeys(x for x in (event.city,event.venue) if x))
+    header_margin=112+23*ceil(len(event_title)/31)+12*max(0,ceil(len(venue)/54)-1)
+    context=dict(kind=kind,title=KINDS[kind],event=event_title,venue=venue,header_margin=header_margin,date=event.date_range,group=r.group,phase=r.name,discipline=r.discipline,start_time=timezone.localtime(r.start_time).strftime('%H:%M') if r.start_time else '',created=stamp.strftime('%Y-%m-%d %H:%M'),groups=[],starts=[],complete=False,source={},**metadata(r))
+    if kind in ('confirm','bib'):
+        rows=roster_rows(r)
+        if not rows: raise ValueError('本组尚无运动员')
+        by_unit=defaultdict(list)
+        for row in rows: by_unit[row['unit']].append(row)
+        context.update(complete=True,phase='',start_time='',source=dict(type='roster',round=r.pk),
+                       roster_groups=[dict(unit=unit,rows=people) for unit,people in by_unit.items()])
         return context
+    if kind=='start':
+        rows=list(start_attempts(r).select_related('registration'))
+        if not rows: raise ValueError('本轮尚未编排出场')
+        starts=[dict(jump=a.jump,sequence=a.sequence,bib=a.bib,name=a.name,unit=a.unit,team=a.team,
+                     fis=a.registration.fis if a.registration else '',code=a.code,
+                     ramp=' / '.join(filter(None,(a.ramp,a.right_ramp))),
+                     dd_text=difficulty(a.dd) if a.dd is not None else '待申报') for a in rows]
+        context.update(complete=True,source=dict(type='start',round=r.pk),starts=starts,
+                       count=len({row['team'] if r.discipline=='AET' else row['bib'] for row in starts}),
+                       units=len({row['unit'] for row in starts}))
+        return context
+    attempts={a.pk:a for a in Attempt.objects.filter(round=r).select_related('registration')}
     b=r.bulletin_set.order_by('-version').first()
     if not b:raise ValueError('本轮尚无已公布成绩')
     data=b.content
@@ -214,7 +259,7 @@ def filename(event,contexts,version=None):
     title=str(event.date)+'_'+event.title
     scopes=list(dict.fromkeys((c['discipline'],c['group']) for c in contexts))
     title+='_'+({'AE':'个人','AET':'混团','AES':'双人'}[scopes[0][0]]+'_'+scopes[0][1] if len(scopes)==1 else '多组')
-    title+='_'+contexts[0]['phase']+'_'+contexts[0]['title'] if len(contexts)==1 else '_成绩册'
+    title+='_'+'_'.join(filter(None,(contexts[0]['phase'],contexts[0]['title']))) if len(contexts)==1 else '_'+(contexts[0]['title'] if len({c['kind'] for c in contexts})==1 else '成绩册')
     title=re.sub(r'[\\/:*?"<>|\x00-\x1f]','_',title)
     while len(title.encode('utf-8'))>205:title=title[:-1]
     return title+(f'_v{version}' if version else '')+f'_E{event.pk}'
@@ -235,7 +280,7 @@ def output(request,pk):
             event=get_object_or_404(Event.objects.select_for_update() if publish else Event.objects,pk=pk)
             contexts=[];ordered=[]
             for index,key in enumerate(keys):
-                match=re.fullmatch(r'(start|results|overall):([1-9][0-9]*)',key)
+                match=re.fullmatch(r'(start|results|overall|confirm|bib):([1-9][0-9]*)',key)
                 if not match:raise ValueError('表单标识无效')
                 order=int(query.get('order_'+key,str(index+1)))
                 ordered.append((order,index,match.groups()))

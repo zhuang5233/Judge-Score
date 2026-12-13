@@ -67,7 +67,7 @@ def roster(request,pk):
                         store_attempt(a,request.user)
                 Attempt.objects.bulk_create(objects)
                 del request.session[key]
-                return redirect(f"/?round={pk}")
+                return redirect(f"/?page=starts&tab=order&round={pk}")
         if errors: request.session.pop(key,None)
         else: request.session[key]=rows
         return render(request,"competition/import.html",dict(round=r,rows=rows,errors=errors,columns=COLUMNS))

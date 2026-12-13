@@ -196,7 +196,7 @@ def desk(request):
         shortage=bool(eligible) and len(eligible)<count and selection.short_policy=="decision"
         if len(eligible)>count and selection.tie_policy=="hold" and eligible[count-1]["rank"]==eligible[count]["rank"]:
             boundary=[v for v in eligible if v["rank"]==eligible[count]["rank"]]
-    if selection and (page=="desk" or (page=="starts" and request.GET.get("tab") not in ("dd","draw","preflight"))):
+    if selection and (page=="desk" or (page=="starts" and request.GET.get("tab") not in ("dd","draw","order","preflight"))):
         past={a.pk:a for a in Attempt.all_attempts.filter(round=selection,status="重跳作废").prefetch_related("scorecard_set")}
         from .difficulty import entry_categories,entry_category
         categories=entry_categories(selection)
