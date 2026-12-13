@@ -13,7 +13,7 @@ from django.utils.cache import add_never_cache_headers
 from .models import Attempt,Scorecard,Record,Round
 from .rules import card,result
 from .models import Bulletin,SeatReview
-from .reports import freeze
+from .reports import ENTRY_NAME_HEADING,freeze
 from .pairing import scoped_rounds
 from .run_state import CLOSED
 
@@ -498,7 +498,7 @@ def results_csv(request,pk):
     response["Content-Disposition"]='attachment; filename="published-jumps.csv"'
     response.write("\ufeff")
     writer=csv.writer(response)
-    writer.writerow(["赛事","组别","轮次","顺序","号码","姓名","动作","DD","跳次","状态","跳分"])
+    writer.writerow(["赛事","组别","轮次","顺序","号码",ENTRY_NAME_HEADING[r.discipline],"动作","DD","跳次","状态","跳分"])
     for a in Attempt.objects.filter(round=r,status="已公布").order_by("jump","sequence"):
         row=[r.event.title,r.group,r.name,a.sequence,a.bib,a.name,a.code,a.dd,a.jump,a.outcome,a.score]
         writer.writerow(["'"+v if isinstance(v,str) and v.startswith(("=","+","-","@")) else v for v in row])

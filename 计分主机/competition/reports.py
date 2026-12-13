@@ -9,6 +9,9 @@ from .models import Attempt, Bulletin, PublishedFile
 from hashlib import sha256
 from decimal import Decimal
 
+ENTRY_NAME_HEADING = {"AE":"姓名", "AET":"队员姓名", "AES":"双人组合"}
+RANK_NAME_HEADING = {**ENTRY_NAME_HEADING, "AET":"队伍"}
+
 
 def freeze(attempt, issuer, withdrawn=False):
     """Caller holds the round lock until both score and bulletin commit."""
@@ -101,7 +104,7 @@ def freeze(attempt, issuer, withdrawn=False):
     return bulletin
 
 def tabular(data):
-    yield ["顺序","号码","选手／组合","跳次","动作","DD","台号","状态","跳分","裁判分卡"]
+    yield ["顺序","号码",ENTRY_NAME_HEADING[data["discipline"]],"跳次","动作","DD","台号","状态","跳分","裁判分卡"]
     for row in data["rows"]:
         cards="；".join(f"J{c['seat']} " + " / ".join(c["values"]) for c in row["cards"])
         yield [row[k] for k in ("sequence","bib","name","jump","code","dd","ramp","outcome","score")]+[cards]
@@ -177,7 +180,7 @@ def bulletin(request,pk,fmt):
         mime={"html":"text/html; charset=utf-8","pdf":"application/pdf","xlsx":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","csv":"text/csv; charset=utf-8"}[fmt]
         payload=bytes(cached.payload)
     elif fmt in ("html","pdf"):
-        html=render_to_string("competition/bulletin.html",dict(b=b,data=b.content,headers=rows[0],rows=rows[1:],details=detail_groups(b.content),sync=sync_details(b.content)))
+        html=render_to_string("competition/bulletin.html",dict(b=b,data=b.content,headers=rows[0],rows=rows[1:],rank_name_heading=RANK_NAME_HEADING[b.content["discipline"]],details=detail_groups(b.content),sync=sync_details(b.content)))
         if fmt=="html":
             payload=html.encode()
             mime="text/html; charset=utf-8"
@@ -199,7 +202,7 @@ def bulletin(request,pk,fmt):
         for title,key in [("本轮排名","standings"),("总成绩","overall")]:
             if not b.content.get(key): continue
             ranks=book.create_sheet(title)
-            ranks.append(["阶段","名次","号码","姓名／队伍","成绩"])
+            ranks.append(["阶段","名次","号码",RANK_NAME_HEADING[b.content["discipline"]],"成绩"])
             for row in b.content[key]:
                 ranks.append([row.get("phase",b.content["phase"]),row["rank"],row["bib"],row["name"],row["score"]])
                 for cell in ranks[ranks.max_row]:
