@@ -106,7 +106,7 @@ if(form){
      if(await FormFeedback.submit(form,button)===false)receipt.textContent="未保存，当前输入已保留";
    }catch{
      receipt.textContent="未连接到计分主机，输入已保留，请重试";FormFeedback.show(receipt.textContent,button);
-   }finally{clearTimeout(timeout);button.disabled=false}
+   }finally{clearTimeout(timeout);button.disabled=false;form.dispatchEvent(new Event("score-submit-finished"))}
  });
 }
-</script>{% load assets %}<script src="{% versioned_static 'competition/terminal-live.js' %}" defer></script></html>
+</script>{% load assets %}<script src="{% versioned_static 'competition/round-updates.js' %}" defer></script><script src="{% versioned_static 'competition/terminal-live.js' %}" defer></script></html>

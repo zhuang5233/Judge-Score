@@ -3,11 +3,14 @@
  if(viewer){
   const back=viewer.querySelector('[data-replay-return]');
   if(back)back.addEventListener('click',()=>{try{sessionStorage.removeItem(viewer.dataset.storageKey)}catch{}});
-  const live=new EventSource(viewer.dataset.prefix+'/live/'+viewer.dataset.round+'/');
-  live.addEventListener('switch',event=>{
-   const round=Number(event.data);if(!Number.isSafeInteger(round)||round<1)return;
-   location.replace(viewer.dataset.prefix+'/round/'+round+'/viewer/'+(viewer.dataset.embedded==='1'?'?embedded=1':''));
-  });
+  if(viewer.dataset.embedded!=='1'){
+   const live=new EventSource(viewer.dataset.prefix+'/live/'+viewer.dataset.round+'/');
+   live.addEventListener('switch',event=>{
+    const round=Number(event.data);if(!Number.isSafeInteger(round)||round<1)return;
+    location.replace(viewer.dataset.prefix+'/round/'+round+'/viewer/');
+   });
+   live.addEventListener('unpaired',()=>{live.close();location.replace(viewer.dataset.prefix+'/join/')});
+  }
  }
  const dialog=document.getElementById('terminalReplay'),link=document.querySelector('[data-replay-open]');
  if(!dialog||!link||typeof dialog.showModal!=='function')return;
