@@ -1,10 +1,11 @@
+import asyncio
 import copy
 import json
 import unittest
 from django.conf import settings
 if "public_results" not in settings.INSTALLED_APPS:
     raise unittest.SkipTest("Run public mirror tests with cloud_settings")
-from django.test import TestCase,override_settings
+from django.test import AsyncClient,TestCase,TransactionTestCase,override_settings
 from .models import Feed
 
 PAYLOAD=dict(schema=1,title='公开比赛',venue='雪场',date='2026-12-12',publishing=True,live_round='1',rounds=[dict(id='1',event='个人',group='男子',name='预赛',discipline='AE',phase='开始',paused=False,current=None,upcoming=[],rows=[],standings=[],version=0,published_at=None,published_id=None)])
@@ -60,3 +61,25 @@ class PublicMirrorTests(TestCase):
         self.assertContains(self.client.get(f'/live/{self.code}/?fragment=1'),'同步中断')
         stopped=copy.deepcopy(PAYLOAD);stopped['publishing']=False;self.post(2,stopped)
         self.assertContains(self.client.get(f'/live/{self.code}/?fragment=1'),'已停止更新')
+
+
+@override_settings(INGEST_TOKEN=TOKEN,ALLOWED_HOSTS=['testserver'])
+class PublicStreamTests(TransactionTestCase):
+    async def test_ingest_wakes_an_already_connected_viewer(self):
+        client=AsyncClient()
+        headers={'Authorization':'Bearer '+TOKEN}
+        path='/live/api/feeds/aabbccddeeff/'
+        response=await client.post(path,dict(revision=1,payload=PAYLOAD),content_type='application/json',headers=headers)
+        self.assertEqual(response.status_code,200)
+        response=await client.get('/live/aabbccddeeff/events/')
+        stream=aiter(response.streaming_content)
+        try:
+            self.assertEqual(json.loads((await anext(stream)).removeprefix(b'data: '))['revision'],1)
+            pending=asyncio.create_task(anext(stream))
+            await asyncio.sleep(0)
+            receipt=await client.post(path,dict(revision=2,payload=PAYLOAD),content_type='application/json',headers=headers)
+            self.assertEqual(receipt.status_code,200)
+            packet=await asyncio.wait_for(pending,timeout=1)
+            self.assertEqual(json.loads(packet.removeprefix(b'data: '))['revision'],2)
+        finally:
+            await stream.aclose()

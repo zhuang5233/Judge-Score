@@ -100,6 +100,8 @@ def freeze(attempt, issuer, withdrawn=False):
         if certificate_roster:certificate_members=certificate_roster.members
     data["certificates"]=snapshot(data,certificate_sources if data["overall"] else {r.name:data},certificate_members)
     bulletin=Bulletin.objects.create(round=r,version=previous.version+1 if previous else 1,content=data,issuer=issuer)
+    from .cloud_publish import notify_publisher
+    notify_publisher()
 
     return bulletin
 

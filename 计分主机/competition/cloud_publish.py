@@ -5,7 +5,7 @@ from urllib.error import HTTPError,URLError
 from urllib.parse import urlsplit
 from urllib.request import Request,build_opener,ProxyHandler,HTTPRedirectHandler,HTTPSHandler
 from django.contrib.admin.views.decorators import staff_member_required
-from django.db import transaction
+from django.db import connection,transaction
 from django.http import HttpResponse,JsonResponse
 from django.shortcuts import get_object_or_404,redirect
 from django.utils import timezone
@@ -15,6 +15,13 @@ from .models import CloudConnection,Event,PublicFeed
 from .public_snapshot import snapshot
 
 logger=logging.getLogger(__name__)
+UPDATE_CHANNEL="yiwei_public_update"
+
+
+def notify_publisher():
+    # PostgreSQL delivers this notification only after the surrounding transaction commits.
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_notify(%s, '')",[UPDATE_CHANNEL])
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -81,7 +88,9 @@ def configure(request):
     config.endpoint=address;config.token=token
     if changed:config.checked_at=None;config.error=""
     config.save()
-    if changed:PublicFeed.objects.update(acknowledged=0,synced_at=None,error="")
+    if changed:
+        PublicFeed.objects.update(acknowledged=0,synced_at=None,error="")
+        notify_publisher()
     return redirect("/?page=network&round="+request.POST["round"])
 
 
@@ -113,6 +122,7 @@ def toggle(request,pk):
     feed.enabled=op=="start"
     if not feed.enabled and feed.payload:feed.payload={**feed.payload,"publishing":False}
     feed.revision+=1;feed.error="";feed.save()
+    notify_publisher()
     return redirect("/?page=network&round="+request.POST["round"])
 
 

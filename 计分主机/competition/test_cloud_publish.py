@@ -1,7 +1,8 @@
 import json
 from unittest.mock import patch
 from django.contrib.auth.models import User,Group
-from django.test import TestCase
+from django.db import connection,transaction
+from django.test import TestCase,TransactionTestCase
 from django.utils import timezone
 from .models import Event,Meeting,Round,Attempt,Scorecard,CloudConnection,PublicFeed,HostNetwork
 from .public_snapshot import snapshot
@@ -157,3 +158,24 @@ class CloudPublishingTests(TestCase):
             return {'revision':body['revision']}
         with patch('competition.cloud_publish.call',side_effect=upload):sync_once()
         self.feed.refresh_from_db();self.assertEqual(self.feed.acknowledged,0);self.assertIsNone(self.feed.synced_at)
+
+
+class PublicPublicationNotificationTests(TransactionTestCase):
+    def test_only_committed_publications_notify_the_sender(self):
+        from .reports import freeze
+        user=User.objects.create_superuser('public-publisher-admin')
+        event=Event.objects.create(title='发布测试',date='2026-12-16',venue='雪场')
+        round_obj=Round.objects.create(event=event,name='决赛',group='男子',discipline='AE',quota=0,basis='本场')
+        attempt=Attempt.objects.create(round=round_obj,sequence=1,bib='01',name='测试选手',unit='甲队',
+                                       code='bFF',dd=3,ramp='2',status='已公布',score='72.00',outcome='已确认')
+        with connection.Database.connect(**connection.get_connection_params(),autocommit=True) as listener:
+            listener.execute('LISTEN yiwei_public_update')
+            with transaction.atomic():
+                freeze(attempt,user)
+                transaction.set_rollback(True)
+            self.assertEqual(list(listener.notifies(timeout=.05,stop_after=1)),[])
+            with transaction.atomic():
+                freeze(attempt,user)
+                self.assertEqual(list(listener.notifies(timeout=.05,stop_after=1)),[])
+            signals=list(listener.notifies(timeout=1,stop_after=1))
+            self.assertEqual([signal.channel for signal in signals],['yiwei_public_update'])

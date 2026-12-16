@@ -1,6 +1,7 @@
 import asyncio
 import hmac
 import json
+from collections import defaultdict
 from datetime import datetime
 from types import SimpleNamespace
 from asgiref.sync import sync_to_async
@@ -12,6 +13,9 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET,require_POST
 from .models import Feed
 from .protocol import validate,valid_code
+
+# The public ASGI service runs one worker. Each stream subscribes on its event loop.
+subscribers=defaultdict(set)
 
 
 def reply(value,status=200):
@@ -31,7 +35,7 @@ def check(request):
 
 
 @require_POST
-def ingest(request,code):
+async def ingest(request,code):
     if not authorized(request):return reply({"error":"连接密钥无效"},401)
     if not valid_code(code):return reply({"error":"赛事地址无效"},400)
     if request.content_type!="application/json":return reply({"error":"请发送 JSON"},415)
@@ -41,6 +45,14 @@ def ingest(request,code):
         if not isinstance(body,dict) or set(body)!={"revision","payload"} or type(body["revision"]) is not int or body["revision"]<1:raise ValueError("成绩版本无效")
         validate(body["payload"])
     except (ValueError,TypeError,KeyError) as exc:return reply({"error":str(exc)},400)
+    response=await sync_to_async(save_feed)(code,body)
+    if response.status_code==200:
+        for signal in subscribers.get(code,()):
+            signal.set()
+    return response
+
+
+def save_feed(code,body):
     with transaction.atomic():
         feed=Feed.objects.filter(code=code).first()
         if feed and (body["revision"]<feed.revision or body["revision"]==feed.revision and body["payload"]!=feed.payload):
@@ -96,13 +108,25 @@ def stamp(code):
 def events(request,code):
     get_object_or_404(Feed,code=code)
     async def stream():
+        changed=asyncio.Event()
+        viewers=subscribers[code]
+        viewers.add(changed)
         previous=None
-        while True:
-            packet=await sync_to_async(stamp,thread_sensitive=True)(code)
-            text=json.dumps(packet)
-            yield ("data: "+text+"\n\n") if text!=previous else ": keepalive\n\n"
-            previous=text
-            await asyncio.sleep(2)
+        try:
+            while True:
+                changed.clear()
+                packet=await sync_to_async(stamp,thread_sensitive=True)(code)
+                text=json.dumps(packet)
+                yield ("data: "+text+"\n\n") if text!=previous else ": keepalive\n\n"
+                previous=text
+                try:
+                    await asyncio.wait_for(changed.wait(),timeout=15)
+                except TimeoutError:
+                    pass
+        finally:
+            viewers.remove(changed)
+            if not viewers:
+                del subscribers[code]
     response=StreamingHttpResponse(stream(),content_type="text/event-stream")
     response["Cache-Control"]="no-store";response["X-Accel-Buffering"]="no"
     return response
