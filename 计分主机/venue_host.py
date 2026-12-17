@@ -17,6 +17,7 @@ def main():
     try:
         publisher=subprocess.Popen([sys.executable,"manage.py","publish_scores"])
         processes.append(publisher)
+        processes.append(subprocess.Popen([sys.executable, "manage.py", "publish_entries"]))
         if not os.getenv("AE_LAN_HOST"):
             field=subprocess.Popen([*server,"--host","0.0.0.0","--port",os.getenv("AE_TEAM_PORT","8476"),
                                     "--no-access-log","--no-proxy-headers"],

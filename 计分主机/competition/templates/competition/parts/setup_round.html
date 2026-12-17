@@ -1,12 +1,12 @@
 <fieldset class="scheduleRound">
 <legend></legend>
-{{f.non_field_errors}}{% for h in f.hidden_fields %}{{h.errors}}{{h}}{% endfor %}
+{{f.non_field_errors}}{% for h in f.hidden_fields %}{% if not managed or h.name != "panel" %}{{h.errors}}{{h}}{% endif %}{% endfor %}
 <div class="editFields">
 <div>{{f.quota.as_field_group}}</div><div>{{f.next_phase.as_field_group}}</div><div>{{f.repechage.as_field_group}}</div>
 </div>
 <div class="roundConditions">
 <div class="editFields">{% for field in f.conditions %}<div data-condition="{{field.name}}">{{field.as_field_group}}</div>{% endfor %}</div>
-<div class="officialChoices"><strong>本轮执裁人员</strong><div class="panel-options"></div><small>留空时沿用本场人员名单。</small></div>
+{% if not managed %}<div class="officialChoices"><strong>本轮执裁人员</strong><div class="panel-options"></div><small>留空时沿用本场人员名单。</small></div>{% endif %}
 </div>
 <details class="ruleOptions"><summary>评分、编排与其他轮次设置</summary><div class="editFields">
 {% for field in f.rule_options %}<div>{{field.as_field_group}}</div>{% endfor %}

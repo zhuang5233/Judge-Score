@@ -1,0 +1,3 @@
+<nav class="meetTabs" aria-label="本届赛事">
+{% for key,label in meeting_tabs %}<a href="/meet/{{m.pk}}/{% if key == 'pool' or key == 'groups' %}pool/{% endif %}?tab={{key}}" {% if tab == key %}aria-current="page"{% endif %}>{{label}}</a>{% endfor %}
+</nav>

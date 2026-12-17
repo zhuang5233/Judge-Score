@@ -1,0 +1,42 @@
+{% load assets %}
+<section class="card" id="online-entry-admin">
+  <header class="topbar">
+    <strong>{{ selection.event.title }}</strong>
+    <span role="status" id="online-entry-state">{% if online_ready %}申报开放{% elif online_entry.error %}同步失败 · {{ online_entry.error }}{% elif online_entry.enabled %}等待服务器确认{% elif online_entry.generation > online_entry.acknowledged %}已在现场关闭 · 等待云端确认{% else %}申报关闭{% endif %}</span>
+    {% if online_supported and online_entry.enabled or online_supported and online_cloud.endpoint and online_units %}
+    <form method="post" action="/event/{{ selection.event_id }}/online-entry/">
+      {% csrf_token %}<input type="hidden" name="round" value="{{ selection.pk }}">
+      <button class="btn {% if not online_entry.enabled %}primary{% endif %}" name="op" value="{% if online_entry.enabled %}close{% else %}open{% endif %}">
+        {% if online_entry.enabled %}关闭本场申报{% else %}开放本场申报{% endif %}
+      </button>
+    </form>
+    {% endif %}
+  </header>
+  {% if not online_supported %}<p>请先将不同赛制拆分为独立比赛。</p>{% endif %}
+  {% if selection.discipline != "AE" and online_supported and not selection.event.meeting_id %}
+  <details><summary>导入本组候选名单</summary>
+    <p>可沿用同届赛事的报名名单。独立办赛可在此导入本组运动员。</p>
+    <form method="post" action="/round/{{ selection.pk }}/online-candidates/" enctype="multipart/form-data">
+      {% csrf_token %}<a class="btn" href="/round/{{ selection.pk }}/online-candidates/template/">下载模板</a>
+      <label>名单文件<input type="file" name="sheet" accept=".csv,.xlsx" required></label><button class="btn">导入</button>
+    </form>
+  </details>
+  {% endif %}
+  {% if not online_cloud.endpoint %}<p><a href="/?page=network&amp;round={{ selection.pk }}">配置公网服务器</a></p>{% endif %}
+  <table id="online-entry-links">
+    <thead><tr><th>参赛单位</th><th>专用入口</th><th>操作</th></tr></thead>
+    <tbody>
+    {% for unit, link, issued in online_units %}
+      <tr><th scope="row">{{ unit }}</th><td>
+      {% if link %}<input type="url" readonly aria-label="{{ unit }}申报链接" value="{{ link }}" onclick="this.select()"><button class="btn" type="button" data-copy-online>复制链接</button> <button type="button" data-qr>二维码</button> <a href="{{ link }}" target="_blank" rel="noreferrer">打开</a>
+      {% elif issued %}已生成 · 等待开放{% else %}未生成{% endif %}</td>
+      <td><form method="post" action="/event/{{ selection.event_id }}/online-entry/">
+        {% csrf_token %}<input type="hidden" name="round" value="{{ selection.pk }}"><input type="hidden" name="unit" value="{{ unit }}">
+        {% if issued %}<button class="btn" name="op" value="revoke">撤销</button>{% else %}<button class="btn" name="op" value="grant">生成链接</button>{% endif %}
+      </form></td></tr>
+    {% empty %}<tr><td colspan="3">请先导入与本场组别匹配的运动员名单</td></tr>{% endfor %}
+    </tbody>
+  </table>
+<dialog id="teamQr"><div></div><form method="dialog"><button>关闭</button></form></dialog>
+</section><script src="{% versioned_static 'competition/vendor/qrcode.min.js' %}" defer></script>
+<script src="{% versioned_static 'competition/online-entry-admin.js' %}" defer></script>

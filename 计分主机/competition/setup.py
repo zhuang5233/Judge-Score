@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404,render,redirect
 from .rule_editions import current,proposed,impact,consent_key,save_edition,RULE_FIELDS
 from .admin import RoundRulesFormSet
 from .models import Event,Round,Official,VenueMeasure,Attempt,EventDraft,RoundOfficial
+from .models import Registration,TeamRoster,TeamDeclarationAccess
 
 class EventForm(forms.ModelForm):
     class Meta:
@@ -23,6 +24,13 @@ class EventForm(forms.ModelForm):
         elif data.get("date") and data["end_date"]<data["date"]:
             self.add_error("end_date","结束日期须在开始日期当天或以后。")
         return data
+
+class CompetitionNameForm(forms.ModelForm):
+    class Meta:
+        model=Event
+        fields=["title"]
+        labels={"title":"比赛名称"}
+
 
 class RoundForm(forms.ModelForm):
     @property
@@ -54,6 +62,75 @@ def version(event):
         values.append(list(model.objects.filter(event=event).order_by("pk").values()))
     values.append(list(RoundOfficial.objects.filter(round__event=event).order_by("round_id","official_id").values_list("round_id","official_id")))
     return sha256(json.dumps(values,default=str,sort_keys=True).encode()).hexdigest()
+
+GROUP_RECORDS=(Registration,TeamRoster,TeamDeclarationAccess)
+
+def group_conflict(fs,moves):
+    from .directory import age_of,groups
+    event=fs.instance
+    targets={}
+    for rf in fs.initial_forms:
+        if rf.cleaned_data.get("DELETE"): continue
+        old,row=rf.initial,rf.cleaned_data
+        key=(old["discipline"],old["group"])
+        target=row["group"]
+        if targets.setdefault(key,target)!=target:
+            return "请统一修改本组所有轮次的组别。"
+        if old["group"]!=target: moves[key]=target
+    for (discipline,original),target in moves.items():
+        age=age_of(target)
+        if original.removesuffix(age_of(original))!=target.removesuffix(age):
+            return "修改组别时请保留原单项。"
+        if age and age not in groups(event.meeting):
+            return "请选择本届已有组别。"
+        scope=dict(event=event,discipline=discipline)
+        if list(moves.values()).count(target)>1 or any(
+                model.objects.filter(**scope,group=target).exists() for model in (Round,*GROUP_RECORDS)):
+            return f"{target} 已有比赛或报名记录，请选择其他组别。"
+        if not age or event.meeting.athletes is None: continue
+        if discipline=="AE":
+            keys=[r.pool_key or r.code for r in Registration.objects.filter(**scope,group=original,removed=False)]
+        else:
+            keys=[m.get("pool_key",m["athlete"]) for roster in TeamRoster.objects.filter(**scope,group=original)
+                  for m in roster.members]
+        pool=event.meeting.athletes
+        if any(key not in pool or pool[key]["age"]!=age for key in keys):
+            return f"{original} 参赛名单与目标组别不符，请先核对参赛运动员。"
+    return ""
+
+def schedule_conflict(fs,moves):
+    for rf in fs.initial_forms:
+        row=rf.cleaned_data
+        old=rf.initial
+        moving=(old["discipline"],old["group"]) in moves
+        replaced=(row.get("DELETE") or old["discipline"]!=row["discipline"]
+                  or not moving and old["group"]!=row["group"]
+                  or old["name"][:2]!=row["name"][:2] and old["name"].startswith(("预赛","决赛")))
+        if not moving and not replaced and old["jumps"]==row["jumps"]: continue
+        stage=Round.objects.select_for_update().get(pk=rf.instance.pk)
+        label=f'{stage.group} · {stage.name}'
+        limit=0 if replaced else row["jumps"]
+        if stage.declaration_set.filter(jump__gt=limit).exists():
+            return f"{label} 已有动作申报，无法移除对应轮次或跳次。"
+        if Attempt.all_attempts.filter(round=stage,jump__gt=limit).exists():
+            return f"{label} 已有出场记录，无法移除对应轮次或跳次。"
+        if (stage.phase!="准备" or stage.bulletin_set.exists() or stage.startlist_set.exists()
+                or stage.promotions.exists() or stage.qualifications.exists() or stage.result_overrides):
+            return f"{label} 已开赛或已编排发布，请保留原组别、轮次和跳数。"
+    return ""
+
+def extend_starts(fs):
+    from .declarations import for_jump
+    for stage,fields in fs.changed_objects:
+        if "jumps" not in fields: continue
+        previous=next(rf.initial["jumps"] for rf in fs.initial_forms if rf.instance.pk==stage.pk)
+        if stage.jumps<=previous: continue
+        starts=stage.attempt_set.filter(jump=1).select_related("registration")
+        Attempt.objects.bulk_create([
+            Attempt(round=stage,jump=jump,registration=a.registration,sequence=a.sequence,bib=a.bib,
+                    name=a.name,unit=a.unit,team=a.team,member=a.member,**for_jump(a.registration,stage,jump))
+            for a in starts for jump in range(previous+1,stage.jumps+1)
+        ])
 
 @staff_member_required
 @transaction.atomic
@@ -100,23 +177,22 @@ def setup(request,pk=None,draft=None):
     if data is not None and "end_date" not in data:
         data=data.copy()
         data["end_date"]=event.end_date if event.pk and event.end_date else data.get("date","")
-    form=EventForm(data,instance=event,initial={"end_date":event.end_date or event.date})
-
-    groups=[]
-    for title,cls,prefix in (("项目、组别与轮次",Rules,"rules"),("仲裁、技术官员与评分裁判",Officials,"officials"),("场地区段与跳台",Measures,"measures")):
-        if prefix=="measures" and event.meeting_id:continue
-        groups.append((title,cls(data,instance=event,prefix=prefix)))
-    fs=groups[0][1]
-    official_forms=groups[1][1]
-    official_index={f.instance.pk:str(i) for i,f in enumerate(official_forms.initial_forms)}
-    if data is None:
-        for rf in fs.initial_forms:
-            rf.initial["panel"]=json.dumps([official_index[x] for x in rf.instance.roundofficial_set.values_list("official_id",flat=True)])
-    if event.meeting_id:
-        for name in form.fields:
-            if name!="title": form.fields[name].disabled=True
+    managed=bool(event.meeting_id)
+    form=CompetitionNameForm(data,instance=event) if managed else EventForm(
+        data,instance=event,initial={"end_date":event.end_date or event.date})
+    fs=Rules(data,instance=event,prefix="rules")
+    groups=[("项目、组别与轮次",fs)]
+    if managed:
         for rf in fs.forms:
             rf.fields["discipline"].initial=event.kind
+    else:
+        official_forms=Officials(data,instance=event,prefix="officials")
+        groups.extend([("仲裁、技术官员与评分裁判",official_forms),
+                       ("场地区段与跳台",Measures(data,instance=event,prefix="measures"))])
+        if data is None:
+            official_index={f.instance.pk:str(i) for i,f in enumerate(official_forms.initial_forms)}
+            for rf in fs.initial_forms:
+                rf.initial["panel"]=json.dumps([official_index[x] for x in rf.instance.roundofficial_set.values_list("official_id",flat=True)])
     group_error=""
     changes=[]
     confirmation=""
@@ -133,21 +209,24 @@ def setup(request,pk=None,draft=None):
             group_error="项目与组别格式无效，请重新选择。"
     if request.method=="POST":
         valid=[form.is_valid()]+[fs.is_valid() for _,fs in groups]
+        moves={}
         panels=[]
         if all(valid):
             from django.utils import timezone
-            fs=groups[0][1]
+            dates=(event.date,event.end_date or event.date) if managed else (
+                form.cleaned_data["date"],form.cleaned_data["end_date"])
             for rf in fs:
                 row=rf.cleaned_data
                 if not row or row.get("DELETE"): continue
                 start=row.get("start_time")
                 end=row.get("end_time")
-                if any(v and not form.cleaned_data["date"]<=timezone.localtime(v).date()<=form.cleaned_data["end_date"] for v in (start,end)):
+                if any(v and not dates[0]<=timezone.localtime(v).date()<=dates[1] for v in (start,end)):
                     rf.add_error("start_time","竞赛时间须在赛事起止日期内。")
                     valid.append(False)
                 if start and end and end<start:
                     rf.add_error("end_time","结束时间早于开始时间。")
                     valid.append(False)
+                if managed: continue
                 try:
                     indices=json.loads(row.get("panel") or "[]")
                     if not isinstance(indices,list): raise ValueError
@@ -173,6 +252,10 @@ def setup(request,pk=None,draft=None):
             received_ids=[rf.instance.pk for rf in fs.initial_forms]
             if len(received_ids)!=len(expected_ids) or set(received_ids)!=expected_ids:
                 group_error="轮次清单已变化，请重新打开核对。"
+            elif not group_error and managed:
+                group_error=group_conflict(fs,moves)
+            if not group_error:
+                group_error=schedule_conflict(fs,moves)
         if all(valid) and not group_error:
             new=proposed(groups[0][1])
             if pk and old and new!=old:
@@ -180,13 +263,24 @@ def setup(request,pk=None,draft=None):
                 confirmation=consent_key(event,revision,new,reason)
                 if len(reason)>300:
                     group_error="规则修订备注最多 300 字。"
-                elif not event.meeting_id and request.POST.get("accept")!=confirmation:
+                elif not managed and request.POST.get("accept")!=confirmation:
                     group_error="请核对变更清单，然后确认本次版本。"
         if all(valid) and not group_error:
             event=form.save()
             for _,fs in groups:
                 fs.instance=event
                 fs.save()
+            extend_starts(groups[0][1])
+            if managed:
+                for (discipline,original),target in moves.items():
+                    for model in GROUP_RECORDS:
+                        model.objects.filter(event=event,discipline=discipline,group=original).update(group=target)
+                for stage in fs.new_objects:
+                    source=event.round_set.filter(group=stage.group,discipline=stage.discipline,
+                                                  roundofficial__isnull=False).first()
+                    if source:
+                        RoundOfficial.objects.bulk_create([RoundOfficial(round=stage,official_id=link.official_id,role=link.role)
+                                                           for link in source.roundofficial_set.all()])
             for rf,selected in panels:
                 ids={f.instance.pk for f in selected}
                 links=rf.instance.roundofficial_set
@@ -202,5 +296,6 @@ def setup(request,pk=None,draft=None):
             saved=EventDraft.objects.create(title=fields.get("title","").strip()[:160] or "未命名比赛",fields=fields)
             revision=str(saved.revision)
     from .workspace import NAV
+    from .directory import groups as age_options
     return render(request,"competition/setup.html",dict(nav=NAV,selection=event.round_set.first() if pk else None,page="rules" if pk else "library",form=form,groups=groups,event=event,
-        changes=changes,confirmation=confirmation,rule_reason=reason,origin=source_title,plan=list(dict.fromkeys(existing)),group_error=group_error,revision=revision,saved=saved,wizard_step=(data or {}).get("wizard_step",0),bound=request.method=="POST"))
+        ages=age_options(event.meeting) if managed else [],managed=managed,changes=changes,confirmation=confirmation,rule_reason=reason,origin=source_title,plan=list(dict.fromkeys(existing)),group_error=group_error,revision=revision,saved=saved,wizard_step=(data or {}).get("wizard_step",0),bound=request.method=="POST"))

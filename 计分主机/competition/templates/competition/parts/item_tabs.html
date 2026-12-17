@@ -1,0 +1,6 @@
+<nav class="meetTabs" aria-label="小项设置">
+<a href="/setup/event/{{event.pk}}/" {% if not tab %}aria-current="page"{% endif %}>比赛设置</a>
+{% if selection %}<a href="/round/{{selection.pk}}/allocation/" {% if tab == "participants" %}aria-current="page"{% endif %}>参赛运动员</a>
+<a href="/round/{{selection.pk}}/allocation/?tab=panel" {% if tab == "panel" %}aria-current="page"{% endif %}>执裁人员</a>
+<a href="/?page=starts&amp;round={{selection.pk}}&amp;tab=online">公网报名与申报</a>{% endif %}
+</nav>

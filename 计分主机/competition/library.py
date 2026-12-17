@@ -92,6 +92,12 @@ def restore_one(tables,meetings=None):
     if meetings is None:meetings={}
     tables.setdefault("certificatetemplate",[])
     tables.setdefault("meeting",[])
+    for row in tables["meeting"]: row.setdefault("officials",None)
+    for row in tables["meeting"]:
+        row.setdefault("age_groups",None)
+        row.setdefault("athletes",None)
+    for row in tables.get("registration",[]): row.setdefault("pool_key","")
+    for row in tables.get("roundofficial",[]): row.setdefault("role","")
     tables.setdefault("declarationchange",[])
     tables.setdefault("declaration",[])
     for row in tables["declaration"]: row.setdefault("right_ramp","")

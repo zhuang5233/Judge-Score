@@ -18,12 +18,21 @@ from competition.registration import edit as registration_edit,upload as registr
 from django.contrib.auth.views import LoginView,LogoutView
 from competition import meetings,declarations,lineups,deletion
 from competition import registration as athletes
+from competition import meeting_athletes, directory
 
 from competition import dd_management, team_declarations, run_state
-from competition import cloud_publish,network_settings
+from competition import cloud_publish,network_settings,online_entries
 
 urlpatterns=[
+    path("meet/<int:pk>/pool/",directory.pool),
+    path("meet/<int:pk>/pool/template/",directory.pool,{"download":True}),
+    path("round/<int:pk>/allocation/",directory.pool,{"allocation":True}),
+    path("round/<int:pk>/athletes/",meeting_athletes.manage),
+    path("round/<int:pk>/athletes/template/",meeting_athletes.manage,{"download":True}),
     path("network/",network_settings.save),
+    path("event/<int:pk>/online-entry/",online_entries.configure),
+    path("round/<int:pk>/online-candidates/",online_entries.upload_candidates),
+    path("round/<int:pk>/online-candidates/template/",athletes.template,{"candidate":True}),
     path("cloud/configure/",cloud_publish.configure),path("cloud/check/",cloud_publish.check),
     path("event/<int:pk>/public-feed/",cloud_publish.toggle),path("event/<int:pk>/public-feed/status/",cloud_publish.state),
     path("", include("competition.print_urls")),

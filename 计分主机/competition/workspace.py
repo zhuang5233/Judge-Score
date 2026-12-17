@@ -10,7 +10,7 @@ PRINT_NAV=[*((key,label,"Printer") for key,(label,_) in REPORT_PAGES.items()),
 NAV=[
     ("现场",[("desk","控制台","SlidersHorizontal")]),
     ("赛事",[("library","赛事库","ClockCounterClockwise"),("rules","比赛设置","FlagBanner")]),
-    ("编排",[("entries","运动员","UsersThree"),("starts","动作出场","Path")]),
+    ("编排",[("entries","运动员库","UsersThree"),("starts","动作出场","Path")]),
     ("排名晋级",[("rank","排名晋级","Table")]),
     ("打印",PRINT_NAV),
     ("保障",[("devices","设备链接","Plugs"),("network","网络部署","Path"),("audit","操作记录","ClipboardText")]),
@@ -31,10 +31,13 @@ def workspace_context(request,page,selection,starts,active):
         ctx["edit_dd_table"]=event_table(selection.event)
     if selection and page=="starts":
         tab=request.GET.get("tab","declarations")
-        ctx.update(start_tab=tab,start_tabs=[("declarations","动作申报"),("draw","抽签"),("order","出发顺序"),("dd","DD 动作库"),("preflight","开赛检查")])
-        if tab=="declarations" or tab not in ("dd","draw","order","preflight"):
+        ctx.update(start_tab=tab,start_tabs=[("declarations","动作申报"),("online","公网申报"),("draw","抽签"),("order","出发顺序"),("dd","DD 动作库"),("preflight","开赛检查")])
+        if tab=="declarations" or tab not in ("online","dd","draw","order","preflight"):
             from .team_declarations import admin_context
             ctx.update(admin_context(selection,request.GET))
+        if tab=="online":
+            from .online_entries import context
+            ctx.update(context(selection))
         if tab=="draw":
             from .startlists import draw_block
             latest=selection.startlist_set.filter(content__has_key="draw").order_by("-version").first()
@@ -116,15 +119,23 @@ def workspace_context(request,page,selection,starts,active):
         from .models import Meeting
         events=list(candidates.filter(Q(title__icontains=search)|Q(venue__icontains=search)|Q(season__icontains=search)|Q(meeting__title__icontains=search)).order_by("-date","pk").prefetch_related("round_set"))
         grouped={}
+        first_rounds={}
         for event in events:
             stages=list(event.round_set.all())
             event.entry_round=min(stages,key=lambda r:r.pk) if stages else None
             event.kind_label={"AE":"个人","AET":"混合团体","AES":"双人同步"}.get(event.kind,"")
-            if event.meeting_id:grouped.setdefault(event.meeting_id,[]).append(event)
+            if event.meeting_id:
+                grouped.setdefault(event.meeting_id,[]).append(event)
+                if not event.archived and event.entry_round:
+                    first_rounds.setdefault(event.meeting_id,event.entry_round.pk)
         meetings=Meeting.objects.filter(Q(pk__in=grouped)|Q(title__icontains=search)).order_by("-pk")
-        ctx["library_groups"]=[dict(meeting=m,events=grouped.get(m.pk,[])) for m in meetings if m.pk in grouped or not archive_filter and not date]
+        ctx["library_groups"]=[dict(meeting=m,roster_round=first_rounds.get(m.pk),events=grouped.get(m.pk,[])) for m in meetings if m.pk in grouped or not archive_filter and not date]
         ctx.update(archive_filter=archive_filter,date=date,events=[e for e in events if not e.meeting_id],search=search)
     if selection and page=="entries":
+        if selection.event.meeting_id and request.GET.get("view")!="group":
+            from .meeting_athletes import context
+            ctx.update(context(selection,request.GET))
+            return ctx
         from .registration import entries, roster_for_edit, team_units, member_key
         query=request.GET.get("q","").strip()
         options={}
@@ -165,9 +176,19 @@ def workspace_context(request,page,selection,starts,active):
         from .team_declarations import portal_origin
         scope=Device.objects.filter(event__meeting_id=selection.event.meeting_id) if selection.event.meeting_id else Device.objects.filter(event=selection.event)
         scope=scope.filter(Q(event=selection.event)|Q(account__is_active=True))
-        people=Official.objects.filter(event=selection.event).order_by("position","name")
-        panel=set(selection.roundofficial_set.values_list("official_id",flat=True))
+        from .assignments import panel_rows
+        people=panel_rows(selection)
+        panel={p.pk for p in people}
+        assigned={p.position:p.name for p in people}
+        if not people:
+            people=Official.objects.filter(event=selection.event).order_by("position","name")
+            if selection.event.meeting_id:
+                people=people.exclude(category="评分裁判")
         origin=portal_origin("/terminal-health/",b"aerial-terminal-portal")
-        ctx.update(devices=list(terminal_rows(scope.select_related("account","official","event").order_by("position","-account__is_active"),origin)),
+        devices=list(terminal_rows(scope.select_related("account","official","event").order_by("position","-account__is_active"),origin))
+        for device in devices:
+            fallback="未选派" if selection.event.meeting_id and device.position.startswith("J") else device.account.first_name
+            device.display_name=assigned.get(device.position,fallback) if device.account.is_active else device.account.first_name
+        ctx.update(devices=devices,
                    officials=people,panel=panel,positions=positions(selection.seats),entry_url=origin+"/join/" if origin else "")
     return ctx

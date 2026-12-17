@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><link rel="icon" href="/live/static/competition/brand/favicon-64.png">
+<title>{{ title }} · 公网申报</title>
+<link rel="stylesheet" href="/live/static/competition/fis-theme.css">
+<link rel="stylesheet" href="/live/static/competition/public-entry.css">
+</head>
+<body>
+<div class="top"><div class="wrap top-row"><img src="/live/static/competition/brand/yiwei-logo.png" alt="一苇" width="104"><span>公网申报</span></div></div>
+<header class="event-banner">
+  <div class="wrap event-head">
+    <div>{% if meeting != title %}<p>{{ meeting }}</p>{% endif %}<h1>{{ title }}</h1></div>
+    {% if unit %}<div class="event-unit"><small>申报单位</small><strong>{{ unit }}</strong></div>{% endif %}
+  </div>
+</header>
+{% if opened %}
+<nav class="tabs" aria-label="申报菜单"><div class="wrap tab-row">
+  {% if stage.discipline != "AE" %}
+  <a href="?stage={{ stage.id }}&amp;tab=roster" {% if tab == "roster" %}aria-current="page"{% endif %}>队伍报名</a>
+  <a href="?stage={{ stage.id }}&amp;tab=invites" {% if tab == "invites" %}aria-current="page"{% endif %}>待确认{% if invitations %}<span class="tag amber">{{ invitations|length }}</span>{% endif %}</a>
+  {% endif %}
+  <a href="?stage={{ stage.id }}&amp;jump={{ jump }}&amp;tab=motion" {% if tab == "motion" %}aria-current="page"{% endif %}>动作申报</a>
+</div></nav>
+{% endif %}
+<main class="wrap view" {% if opened %}data-entry-generation="{{ generation }}"{% endif %}>
+{% if not opened %}
+<section class="surface empty-card">
+  <h2>{% if enabled %}现场暂未连接{% else %}本场申报已关闭{% endif %}</h2>
+  {% if enabled %}<a class="outline" href="">刷新连接</a>{% endif %}
+</section>
+{% else %}
+<div id="receipt" class="notice" role="status" {% if not result %}hidden{% endif %} data-state="{{ result.state }}" {% if result.id %}data-poll="receipt/{{ result.id }}/"{% endif %}>{{ result.label }}</div>
+<section class="section-head">
+  <h2>{% if tab == "motion" %}动作申报{% elif tab == "roster" %}队伍报名{% else %}组队确认{% endif %}</h2>
+  <span class="tag blue" id="entry-availability" role="status">申报开放</span>
+</section>
+<section class="surface">
+  <form method="get" class="surface-head filters" id="stage-form">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <label>{% if tab == "motion" %}申报轮次{% else %}比赛组别{% endif %}
+      <select name="stage" data-change aria-label="{% if tab == 'motion' %}申报轮次{% else %}比赛组别{% endif %}">
+        {% for item in stages %}
+          {% if tab == "motion" %}
+            <option value="{{ item.id }}" {% if item.id == stage.id %}selected{% endif %}>{{ item.group }} · {{ item.title }}</option>
+          {% elif item.id == item.anchor %}
+            <option value="{{ item.id }}" {% if item.anchor == stage.anchor %}selected{% endif %}>{{ item.group }}</option>
+          {% endif %}
+        {% endfor %}
+      </select>
+    </label>
+    {% if tab == "motion" and stage.jumps > 1 %}
+    <label>跳次<select name="jump" data-change aria-label="跳次">{% for number in jumps %}<option value="{{ number }}" {% if number == jump %}selected{% endif %}>第 {{ number }} 跳</option>{% endfor %}</select></label>
+    {% endif %}
+    <noscript><button class="outline">切换</button></noscript>
+  </form>
+{% if tab == "motion" %}
+  <div class="members">
+    {% for row in rows %}
+    <article class="member motion-row">
+      <span class="bib">{{ row.bib|default:"—" }}</span>
+      <div class="row-name"><strong>{{ row.name }}</strong><small>{{ row.unit }}</small>
+        {% if row.code %}<small class="motion-values">{{ row.code }} <b>{{ row.dd }}</b> · {% if pairs %}{{ row.ramp }}/{{ row.right }}{% else %}{{ row.ramp }}{% endif %} 台</small>{% endif %}
+      </div>
+      {% if row.closed %}<span class="tag">已锁定</span>{% else %}
+        <button type="button" class="outline" data-motion="{{ row.id }}" data-revision="{{ row.revision }}"
+                data-name="{{ row.name }}" data-unit="{{ row.unit }}" data-sex="{{ row.sex }}" data-code="{{ row.code }}"
+                data-dd="{{ row.dd }}" data-ramp="{{ row.ramp }}" data-right="{{ row.right }}"
+                aria-label="{% if row.code %}修改{% else %}填写{% endif %}{{ row.name }}的动作">{% if row.code %}修改{% else %}填写{% endif %}</button>
+      {% endif %}
+    </article>
+    {% empty %}<div class="empty-card"><p>{% if stage.discipline == "AE" %}本组没有可申报的运动员{% else %}正式组队后可以申报{% endif %}</p>
+      {% if stage.discipline != "AE" %}<a class="outline" href="?stage={{ stage.id }}&amp;tab=roster">查看队伍报名</a>{% endif %}</div>
+    {% endfor %}
+  </div>
+{% elif tab == "roster" %}
+  <div class="surface-head"><h3>{% if pairs %}双人位置安排{% else %}混团正选名单{% endif %}</h3></div>
+  {% for number, members in official.items %}
+  <div class="team-block"><div class="surface-head"><strong>{{ number }} 队</strong><span class="tag green">正式名单</span></div>
+    <div class="members">
+      {% for member in members %}<div class="member"><span class="slot">{{ member.slot }}</span><span class="bib">{{ member.bib }}</span>
+        <div class="row-name"><strong>{{ member.name }}</strong><small>{{ member.unit }}{% if member.owner != member.unit %} · 报队 {{ member.owner }}{% endif %}</small></div></div>{% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  {% if not locked and candidates %}
+  <form method="post" data-entry-form class="team-form">
+    {% csrf_token %}{% include "public_results/entry_fields.html" %}
+    <input type="hidden" name="op" value="propose">
+    <div class="members">
+      {% for slot in slots %}
+      <div class="member" data-slot="{{ slot }}">
+        <span class="slot">{% if slot == "左" or slot == "右" %}{{ slot }}位{% elif slot|length == 1 %}正选 {{ slot }}{% else %}{{ slot }}{% endif %}</span>
+        <input name="{{ slot }}" type="hidden">
+        <span class="row-name" data-picked></span>
+        <button type="button" class="outline" data-pick="{{ slot }}">选择队员</button>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="action-band"><span>报队单位 {{ unit }}</span><button class="primary">提交组队</button></div>
+  </form>
+  {% elif locked %}<div class="empty-card"><p>本组队伍报名已锁定</p></div>
+  {% else %}<div class="empty-card"><p>暂无可选择的报名运动员</p></div>{% endif %}
+{% else %}
+  {% for proposal in invitations %}
+  <article class="team-block">
+    <header class="surface-head"><div><h3>联合组队</h3><p>报队单位 {{ proposal.owner }}</p></div></header>
+    <div class="members">
+      {% for person in proposal.members %}
+      <div class="member"><span class="bib">{{ person.bib }}</span><div class="row-name"><strong>{{ person.name }}</strong><small>{{ person.unit }} · {% if person.slot == "替补" %}替补{% else %}正选 {{ person.slot }}{% endif %}</small></div><span class="tag {% if person.state == '待确认' %}amber{% elif person.state == '已同意' %}green{% endif %}">{{ person.state }}</span></div>
+      {% endfor %}
+    </div>
+    {% if proposal.pending or proposal.own %}
+    <form method="post" data-entry-form class="action-band">
+      {% csrf_token %}{% include "public_results/entry_fields.html" %}
+      <input type="hidden" name="proposal" value="{{ proposal.id }}">
+      {% if proposal.own %}
+      <button class="outline" name="op" value="cancel">撤销组队</button>
+      {% if proposal.ready %}<button class="primary" name="op" value="confirm">提交正式队伍</button>{% endif %}
+      {% else %}<button class="outline" name="op" value="decline">拒绝邀请</button><button class="primary" name="op" value="accept">同意组队</button>{% endif %}
+    </form>
+    {% endif %}
+  </article>
+  {% empty %}<div class="empty-card"><p>暂无组队邀请</p></div>{% endfor %}
+{% endif %}
+</section>
+{% if tab == "motion" %}
+<dialog id="motion-sheet" class="sheet" aria-labelledby="motion-title">
+  <div class="sheet-inner">
+    <header class="sheet-head"><h2 id="motion-title">填写动作</h2><button class="outline iconbtn" type="button" aria-label="关闭" data-close>×</button></header>
+    <div class="form-person"><strong id="person-name"></strong><small id="person-unit"></small></div>
+    <form method="post" class="motion-form" data-entry-form>
+      {% csrf_token %}{% include "public_results/entry_fields.html" %}
+      <input type="hidden" name="op" value="motion"><input name="row" type="hidden"><input name="revision" type="hidden">
+      <label>动作代码<select name="code" required><option value="">选择动作</option>{% for code in dd %}<option>{{ code }}</option>{% endfor %}</select></label>
+      <div class="auto-dd"><span>难度系数 DD</span><strong id="difficulty" aria-live="polite">—</strong></div>
+      <div class="ramps {% if pairs %}paired{% endif %}">
+        <label>{% if pairs %}左侧台号{% else %}台号{% endif %}<input name="ramp" maxlength="12" list="entry-ramps" required autocomplete="off"></label>
+        {% if pairs %}<label>右侧台号<input name="right_ramp" maxlength="12" list="entry-ramps" required autocomplete="off"></label>{% endif %}
+      </div>
+      <datalist id="entry-ramps">{% for ramp in ramps %}<option>{{ ramp }}</option>{% endfor %}</datalist>
+      <p class="form-error" role="alert" hidden></p>
+      <button class="primary full">提交动作</button>
+    </form>
+  </div>
+</dialog>
+{{ dd|json_script:"dd-table" }}
+{% elif tab == "roster" and candidates and not locked %}
+<dialog id="pick-sheet" class="sheet" aria-labelledby="pick-title">
+  <div class="sheet-inner">
+    <header class="sheet-head"><h2 id="pick-title">选择队员</h2><button type="button" class="outline iconbtn" aria-label="关闭" data-close>×</button></header>
+    <input id="candidate-search" type="search" aria-label="搜索运动员" placeholder="姓名、单位或号码布">
+    {% if not pairs %}<label>运动员范围<select id="candidate-scope"><option value="own">本单位</option><option value="all">可联合组队</option></select></label>{% endif %}
+    <div id="candidate-list" class="pick-list"></div>
+    <button type="button" class="outline" id="clear-slot">清除当前队员</button>
+  </div>
+</dialog>
+{{ candidates|json_script:"entry-candidates" }}
+{% endif %}
+<script src="/live/static/competition/public-entry.js" defer></script>
+{% endif %}
+</main>
+</body>
+</html>

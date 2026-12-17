@@ -64,10 +64,21 @@ def issue(request,pk):
     if request.POST.get("official"):
         if not request.POST["official"].isdecimal(): return HttpResponseBadRequest("执裁人员无效")
         official=get_object_or_404(Official,event=event,pk=request.POST["official"])
-    name=official.name if official else request.POST.get("name","").strip()
+    from .assignments import seat_person
+    managed_seat=event.meeting_id and pos.startswith("J")
+    assigned=seat_person(current,pos)
+    if assigned or managed_seat:
+        if official and official!=assigned:
+            return HttpResponseBadRequest("请先在小项执裁人员中更换该岗位")
+        official=assigned
+    name=official.name if official else ("未选派" if managed_seat else request.POST.get("name","").strip())
     if len(name)>80: return HttpResponseBadRequest("姓名最多 80 字")
     if request.POST.get("association") and not name: return HttpResponseBadRequest("请从名单选择人员，或填写姓名")
     back = f"/?page=devices&round={current.pk}"
+    if managed_seat:
+        existing=Device.objects.filter(event__meeting_id=event.meeting_id,position=pos,account__is_active=True).exclude(entry_seed="").first()
+        if existing:
+            return redirect(f"{back}#terminal-{existing.pk}")
     if (device and device.account.is_active and device.entry_seed
             and device.official_id == (official.pk if official else None) and device.account.first_name == name):
         return redirect(f"{back}#terminal-{device.pk}")

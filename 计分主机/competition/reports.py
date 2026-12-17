@@ -37,7 +37,8 @@ def freeze(attempt, issuer, withdrawn=False):
     teams={x["team"] if r.discipline=="AET" else x["bib"] for x in data["rows"]}
     data["members"]=[m for m in roster.members if m["team"] in teams] if roster else []
     data["members"]=[{k:v for k,v in m.items() if k!="athlete"} for m in data["members"]]
-    data["officials"]=list((r.event.official_set.filter(roundofficial__round=r) if r.roundofficial_set.exists() else r.event.official_set.all()).values("category","position","name","unit"))
+    from .assignments import report_staff
+    data["officials"]=report_staff(r)
     data["course"]=[{k:str(v) if v is not None else "" for k,v in row.items()} for row in r.event.venuemeasure_set.values("section","length","height","slope")]
     from django.utils import timezone
     local_time=lambda dt: timezone.localtime(dt).strftime("%Y-%m-%d %H:%M") if dt else ""

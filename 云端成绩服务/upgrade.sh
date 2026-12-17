@@ -7,53 +7,83 @@ fi
 bundle=$(cd -- "$(dirname -- "$0")" && pwd)
 service_dir=/opt/yiwei-public
 python="$service_dir/venv/bin/python"
-source_file="$bundle/app/public_results/views.py"
-target="$service_dir/app/public_results/views.py"
-if [[ ! -x $python || ! -f $target || ! -f $source_file || ! -f /etc/yiwei-public/service.env ]]; then
-  echo '需要完整升级包及现有一苇公网成绩服务'
+app="$service_dir/app"
+if [[ ! -x $python || ! -f $app/cloud_settings.py || ! -f $bundle/app/public_results/entries.py || ! -f /etc/yiwei-public/service.env ]]; then
+  echo '需要完整升级包和已安装的一苇公网服务'
   exit 1
 fi
-"$python" -c 'import sys; from pathlib import Path; p=Path(sys.argv[1]); compile(p.read_bytes(),str(p),"exec")' "$source_file"
 
-backup=$(mktemp -d "$service_dir/backup-public-push.XXXXXX")
-cp -p "$target" "$backup/views.py"
-replace_view() {
-  local pending
-  pending=$(mktemp "$(dirname -- "$target")/.views.XXXXXX")
-  install -m 644 "$1" "$pending"
-  mv -f "$pending" "$target"
-}
+set -a
+source /etc/yiwei-public/service.env
+set +a
+
+backup=$(mktemp -d "$service_dir/backup-entries.XXXXXX")
+stage=$(mktemp -d "$service_dir/stage-entries.XXXXXX")
+chmod 755 "$stage"
+cp -a "$bundle/app/." "$stage/"
+cd "$stage"
+runuser -u yiwei-public --preserve-environment -- "$python" manage.py check
 check_service() {
   "$python" - <<'PY'
 import json
+import os
 import time
-import urllib.request
-from pathlib import Path
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 
-settings = dict(line.split('=', 1) for line in Path('/etc/yiwei-public/service.env').read_text().splitlines() if '=' in line)
-request = urllib.request.Request(
-    'http://127.0.0.1:18690/live/api/check/',
-    data=b'{}',
-    headers={'Authorization': 'Bearer ' + settings['YIWEI_INGEST_TOKEN'], 'Content-Type': 'application/json'},
-)
-for _ in range(20):
+base = 'http://127.0.0.1:18690'
+checks = [
+    (Request(base + '/live/api/check/', data=b'{}',
+             headers={'Authorization': 'Bearer ' + os.environ['YIWEI_INGEST_TOKEN']}), 'ok'),
+    (Request(base + '/live/api/entry/'), 'entries'),
+]
+for _ in range(30):
     try:
-        with urllib.request.urlopen(request, timeout=2) as response:
-            result = json.load(response)
-            if result['service'] == 'yiwei-public-1' and result['ok']:
-                break
-    except OSError:
+        for request, key in checks:
+            with urlopen(request, timeout=2) as response:
+                result = json.load(response)
+                if result.get('service') != 'yiwei-public-1' or result.get(key) is not True:
+                    raise ValueError('服务应答不匹配')
+        break
+    except (URLError, OSError, ValueError):
         time.sleep(.25)
 else:
-    raise SystemExit('公网成绩服务健康检查失败')
+    raise SystemExit('公网成绩或申报连接检查失败')
 PY
 }
-replace_view "$source_file"
-if systemctl restart yiwei-public && check_service; then
-  echo '公网成绩服务已更新，连接检查通过。'
-else
-  replace_view "$backup/views.py"
-  systemctl restart yiwei-public
-  echo '更新未通过连接检查，已恢复原服务代码。'
+
+rollback() {
+  systemctl stop yiwei-public || true
+  if [[ -d $backup/app ]]; then
+    mv "$app" "$backup/failed-app" 2>/dev/null || true
+    mv "$backup/app" "$app"
+  fi
+  systemctl start yiwei-public
+  echo "升级未完成，原服务已恢复。升级备份在 $backup"
   exit 1
-fi
+}
+
+systemctl stop yiwei-public
+trap rollback ERR
+"$python" - "$backup/scores.sqlite3" <<'PY'
+import os
+import sqlite3
+import sys
+
+os.umask(0o077)
+source = sqlite3.connect(os.environ['YIWEI_CLOUD_DB'])
+destination = sqlite3.connect(sys.argv[1])
+try:
+    source.backup(destination)
+finally:
+    destination.close()
+    source.close()
+PY
+runuser -u yiwei-public --preserve-environment -- "$python" manage.py migrate --noinput
+cd "$service_dir"
+mv "$app" "$backup/app"
+mv "$stage" "$app"
+systemctl start yiwei-public
+check_service
+trap - ERR
+echo '公网成绩与申报服务已更新，两项连接检查均通过。'

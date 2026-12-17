@@ -1,0 +1,2 @@
+{% csrf_token %}<input type="hidden" name="revision" value="{{m.revision}}">
+{% if allocation %}<input type="hidden" name="stage" value="{{selection.pk}}"><input type="hidden" name="version" value="{{version}}">{% endif %}

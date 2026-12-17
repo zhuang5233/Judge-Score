@@ -47,6 +47,9 @@ def desk(request):
     page=workspace_page(request)
     rounds=scoped_rounds(request.user,Round.objects.select_related("event")).order_by("-event__date","id")
     selection=get_object_or_404(rounds,pk=request.GET["round"]) if request.GET.get("round") else rounds.filter(event__archived=False).first()
+    if selection and job=="管理员" and page=="entries" and selection.event.meeting_id:
+        from .directory import pool
+        return pool(request,selection.event.meeting_id,origin=selection)
     if selection and job=="管理员" and page=="desk" and not request.GET.get("round") and selection.event.meeting_id and selection.event.meeting.live_round:
         selection=get_object_or_404(rounds,pk=selection.event.meeting.live_round,event__meeting_id=selection.event.meeting_id)
     if selection and job!="管理员" and selection.event.meeting_id:
@@ -132,7 +135,10 @@ def desk(request):
         elif fields==SYNC_FIELDS:
             subject="整对同步性"
         receipt=cards.first() if active else None
-        response=render(request,"competition/judge.html",dict(job=job,seat=seat,selection=selection,rounds=rounds,
+        from .assignments import seat_person
+        assigned=seat_person(selection,job)
+        seat_name=assigned.name if assigned else ("未选派" if selection.event.meeting_id else request.user.first_name)
+        response=render(request,"competition/judge.html",dict(job=job,seat=seat,seat_name=seat_name,selection=selection,rounds=rounds,
             active=active,scoring_open=bool(active and active.status in ("收分中","已确认","已公布") and selection.phase in ("开始","完赛") and not selection.paused and seat<=selection.seats),cursor=cursor,replay_url=replay_url,subject=subject,fields=fields,enabled=seat<=selection.seats,
             receipt=receipt,rejoin_url=rejoin_url,card_before=json.dumps(receipt.values if receipt else None),
             score_fields=[(*field,receipt.values[i] if receipt else "") for i,field in enumerate(fields)]))

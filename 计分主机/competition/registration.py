@@ -47,12 +47,14 @@ def roster_page(r):
 def lock_group(pk):
     r = get_object_or_404(Round.objects.select_related("event"), pk=pk)
     Event.objects.select_for_update().get(pk=r.event_id)
+    if r.event.meeting_id and r.event.meeting.athletes is not None:
+        raise Http404("请通过赛事运动员库和小项设置管理名单")
     return r
 
 
 def in_use(r, bib, registration=None, legacy_identity=None):
     if not bib: return False
-    attempts = Attempt.objects.filter(round__event_id=r.event_id, round__discipline=r.discipline, round__group=r.group, bib=bib)
+    attempts = Attempt.objects.filter(round__event_id=r.event_id, round__discipline=r.discipline, round__group=r.group, bib=bib).exclude(status="取消编排")
     if registration and registration.pk: attempts = attempts.exclude(registration=registration)
     if legacy_identity: attempts=attempts.exclude(registration__isnull=True, **legacy_identity)
     return attempts.exists()
@@ -107,7 +109,8 @@ def save_person(form, user):
     row = form.save(commit=False)
     if row.pk: row.revision += 1
     if not row.code: row.code = uuid4().hex
-    row.status = "已确认"
+    if not row.pool_key or not row.pk:
+        row.status = "已确认"
     row.save()
     if not row.bib: drop_pending(row,user)
     if row.bib:
@@ -257,7 +260,7 @@ def edit(request, pk, entry=None, member=False):
                         identity = uuid4().hex if index is None else members[index]["athlete"]
                         person = dict(form.cleaned_data, athlete=identity)
                         if index is None: members.append(person)
-                        else: members[index] = person
+                        else: members[index] = {**members[index], **person}
                         save_members(r,roster,members,request.user)
                     else: save_person(form,request.user)
                 return roster_page(r)
@@ -289,10 +292,10 @@ def remove(request, pk, entry, member=False):
 
 
 @staff_member_required
-def template(request, pk):
+def template(request, pk, candidate=False):
     if not request.user.is_superuser: return HttpResponse(status=403)
     r = get_object_or_404(Round,pk=pk)
-    columns = COLUMNS if r.discipline=="AE" else TEAM_COLUMNS
+    columns = COLUMNS if candidate or r.discipline=="AE" else TEAM_COLUMNS
     book = Workbook()
     sheet = book.active
     sheet.title = "运动员名单"
@@ -306,10 +309,14 @@ def template(request, pk):
     sheet.freeze_panes = "A2"
     notes = book.create_sheet("填写说明")
     notes.column_dimensions["A"].width = 90
-    for note in (scope(r),"每行一名运动员。同一小项按姓名、单位及号码布匹配已有运动员。相同姓名和单位的运动员请使用不同号码布。","号码布可以留空，在运动员管理中统一编排。", "个人必填姓名、单位。" if r.discipline=="AE" else "除个人号码外，各列均需填写。混团位置填 1、2、3 或替补，双人位置填左、右或替补。"):
-        notes.append([note])
+    if candidate:
+        notes.append([scope(r)])
+        notes.append(["请填写姓名、单位、性别及号码布。候选名单用于本组公网组队。"])
+    else:
+        for note in (scope(r),"每行一名运动员。同一小项按姓名、单位及号码布匹配已有运动员。相同姓名和单位的运动员请使用不同号码布。","号码布可以留空，在运动员管理中统一编排。", "个人必填姓名、单位。" if r.discipline=="AE" else "除个人号码外，各列均需填写。混团位置填 1、2、3 或替补，双人位置填左、右或替补。"):
+            notes.append([note])
     meta=book.create_sheet("适用小项")
-    meta.append([str(r.event_id),r.discipline,r.group])
+    meta.append([str(r.event_id),"WEB" if candidate else r.discipline,r.group])
     meta.sheet_state="hidden"
     buf=BytesIO()
     book.save(buf)
@@ -333,8 +340,9 @@ def parse_file(upload,r):
     else: raise ValueError("请选择 XLSX 或 UTF-8 CSV")
     if not rows or len(rows)>5001: raise ValueError("文件为空或超过 5000 行")
     header=[str(x).strip() for x in rows[0]]
-    columns={**COLUMNS,"编号":"code"} if r.discipline=="AE" else {**TEAM_COLUMNS,"报名编号":"athlete"}
-    required={"姓名","单位"} if r.discipline=="AE" else set(TEAM_COLUMNS)-{"号码"}
+    individual=r.discipline in ("AE","WEB")
+    columns={**COLUMNS,"编号":"code"} if individual else {**TEAM_COLUMNS,"报名编号":"athlete"}
+    required={"姓名","单位","性别","号码布"} if r.discipline=="WEB" else {"姓名","单位"} if individual else set(TEAM_COLUMNS)-{"号码"}
     if not required<=set(header) or set(header)-columns.keys() or len(header)!=len(set(header)):
         raise ValueError("表头与当前小项不符，请下载当前小项的模板")
     result=[]

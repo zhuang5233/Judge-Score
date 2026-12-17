@@ -37,9 +37,12 @@ class PublicFeed(models.Model):
 
 
 class Meeting(models.Model):
+    age_groups=models.JSONField(null=True,blank=True)
+    athletes=models.JSONField(null=True,blank=True)
     title=models.CharField("赛事名称",max_length=160)
     details=models.JSONField(default=dict)
     course=models.JSONField(default=list)
+    officials=models.JSONField(null=True, blank=True)
     live_round=models.PositiveBigIntegerField(null=True,blank=True)
     revision=models.PositiveIntegerField(default=0)
     def __str__(self): return self.title
@@ -222,6 +225,7 @@ class Official(models.Model):
     unit=models.CharField("单位／国家",max_length=90)
 
 class RoundOfficial(models.Model):
+    role=models.CharField(max_length=50,blank=True)
     round=models.ForeignKey(Round,on_delete=models.CASCADE)
     official=models.ForeignKey(Official,on_delete=models.CASCADE)
     class Meta:
@@ -318,6 +322,7 @@ class Declaration(models.Model):
 
 
 class Registration(models.Model):
+    pool_key=models.CharField(max_length=32,blank=True,editable=False)
     event=models.ForeignKey(Event,on_delete=models.PROTECT)
     discipline=models.CharField(max_length=3)
     group=models.CharField(max_length=100)
@@ -371,3 +376,23 @@ class CertificateTemplate(models.Model):
     background_type=models.CharField(max_length=30,blank=True)
     revision=models.PositiveIntegerField(default=1)
     updated=models.DateTimeField(auto_now=True)
+
+
+class OnlineEntry(models.Model):
+    event = models.OneToOneField(Event, on_delete=models.CASCADE)
+    code = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    enabled = models.BooleanField(default=False)
+    generation = models.PositiveIntegerField(default=0)
+    acknowledged = models.PositiveIntegerField(default=0)
+    grants = models.JSONField(default=dict)
+    proposals = models.JSONField(default=dict)
+    operator = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    synced_at = models.DateTimeField(null=True)
+    error = models.CharField(max_length=240, blank=True)
+
+
+class OnlineEntryReceipt(models.Model):
+    entry = models.ForeignKey(OnlineEntry, on_delete=models.CASCADE)
+    operation = models.UUIDField(unique=True)
+    error = models.CharField(max_length=240, blank=True)
+    acknowledged = models.BooleanField(default=False)

@@ -126,3 +126,149 @@ class CourseLibraryTests(TestCase):
         self.assertEqual(self.client.post(f'/library/{self.event.pk}/delete/',{'confirm':'delete'}).status_code,409)
         self.assertTrue(Event.objects.filter(pk=self.event.pk).exists())
         self.assertTrue(Advancement.objects.exists())
+
+    def test_meeting_staff_is_shared_with_new_competitions_and_rule_copies(self):
+        from .report_center import metadata
+
+        post = dict(self.course_data(), **{"people-TOTAL_FORMS": "3", "people-INITIAL_FORMS": "0"})
+        people = [
+            ("仲裁委员会", "仲裁主任", "周宁"),
+            ("赛事官员", "裁判长", "宋明"),
+            ("评分裁判", "J1", "李青"),
+        ]
+        for index, (category, position, name) in enumerate(people):
+            for key, value in dict(category=category, position=position, name=name, unit="赛事组委会").items():
+                post[f"people-{index}-{key}"] = value
+        self.assertEqual(self.client.post(f"/meet/{self.meet.pk}/", post).status_code, 302)
+        self.meet.refresh_from_db()
+        self.assertEqual(len(self.meet.officials), 3)
+        self.assertEqual({p.name for p in self.event.official_set.all()}, {p[2] for p in people})
+        self.assertEqual({p["name"] for p in metadata(self.round)["officials"]}, {"周宁","宋明"})
+        self.assertEqual(self.meet.officials[2]["position"],"评分裁判")
+        self.round.roundofficial_set.create(official=self.event.official_set.get(name="李青"),role="J2")
+        self.assertEqual(metadata(self.round)["officials"][0]["position"],"J2")
+        setup = self.client.get(f"/setup/event/{self.event.pk}/")
+        self.assertContains(setup, "比赛名称")
+        self.assertNotContains(setup, 'name="venue"')
+        self.assertNotContains(setup, "李青")
+        self.assertContains(self.client.get("/", dict(page="devices", round=self.round.pk)), "李青")
+
+        source = Event.objects.create(kind="AE", title="规则来源", date="2026-12-06")
+        original = Round.objects.create(event=source, discipline="AE", group="男子", name="决赛", quota=0, phase="完赛")
+        unshared = Official.objects.create(event=source, category="评分裁判", position="J1", name="外场裁判", unit="其他赛事")
+        original.roundofficial_set.create(official=unshared)
+        result = self.client.post(f"/meet/{self.meet.pk}/", dict(
+            revision=self.meet.revision, op="add", kind="AE", format="each", name="复制规则新比赛", copy=source.pk,
+        ))
+        self.assertEqual(result.status_code, 302)
+        created = Event.objects.get(title="复制规则新比赛")
+        self.assertEqual(set(created.official_set.values_list("name", flat=True)), {p[2] for p in people})
+        self.assertEqual(created.round_set.get().phase, "准备")
+
+    def test_legacy_panel_updates_person_in_place_and_restores_legacy_archive(self):
+        from .library import restore_one, snapshot
+
+        old = Official.objects.create(event=self.event, category="评分裁判", position="J1", name="原裁判", unit="队伍")
+        other = Official.objects.create(event=self.other, category="评分裁判", position="J1", name="另场裁判", unit="队伍")
+        link = self.round.roundofficial_set.create(official=old)
+        response = self.client.get(f"/meet/{self.meet.pk}/")
+        self.assertContains(response, "原裁判")
+        self.assertContains(response, "另场裁判")
+        forms = list(response.context["staff"].initial)
+        data = dict(self.course_data(), **{"people-TOTAL_FORMS": "2", "people-INITIAL_FORMS": "2"})
+        for index, person in enumerate(forms):
+            for key, value in person.items():
+                data[f"people-{index}-{key}"] = "更正姓名" if key == "name" and value == old.name else value
+        invalid = dict(data, **{"people-TOTAL_FORMS": "0"})
+        error = self.client.post(f"/meet/{self.meet.pk}/", invalid)
+        self.assertContains(error, "人员清单已更新")
+        self.assertEqual(self.client.post(f"/meet/{self.meet.pk}/", data).status_code, 302)
+        old.refresh_from_db()
+        other.refresh_from_db()
+        link.refresh_from_db()
+        self.assertEqual(link.official_id, old.pk)
+        self.assertEqual(old.name, "更正姓名")
+        self.assertEqual(other.name, "另场裁判")
+
+        tables = snapshot(self.event)
+        tables["meeting"][0].pop("officials")
+        restored = restore_one(tables)
+        restored_meet = Meeting.objects.exclude(pk=self.meet.pk).get()
+        self.assertIsNone(restored_meet.officials)
+        self.assertContains(self.client.get(f"/meet/{restored_meet.pk}/"), "更正姓名")
+
+    def test_judge_needs_no_position_but_official_requires_a_job(self):
+        url=f"/meet/{self.meet.pk}/?tab=staff"
+        data=dict(self.course_data(),**{"people-TOTAL_FORMS":"1","people-INITIAL_FORMS":"0",
+            "people-0-category":"赛事官员","people-0-name":"裁判甲","people-0-unit":"甲队"})
+        self.assertEqual(self.client.post(url,data).status_code,200)
+        data["people-0-category"]="评分裁判"
+        self.assertEqual(self.client.post(url,data).status_code,302)
+        self.meet.refresh_from_db()
+        self.assertEqual(self.meet.officials[0]["position"],"评分裁判")
+        self.assertNotContains(self.client.get(url),"职务／席位")
+
+    def test_missing_staff_are_available_on_older_items_and_seats_independent(self):
+        from .report_center import metadata
+        self.meet.officials=[dict(category="评分裁判",position=str(i),name=f"选派{i}",unit="甲队") for i in range(1,6)]
+        self.meet.officials.append(dict(category="赛事官员",position="技术代表",name="代表",unit="乙队"))
+        self.meet.save()
+        prior=Official.objects.create(event=self.event,**self.meet.officials[0])
+        self.round.roundofficial_set.create(official=prior)
+        other=Round.objects.create(event=self.other,discipline="AES",group="女子",name="决赛",quota=0)
+        sibling=Round.objects.create(event=self.event,discipline="AE",group="男子",name="决赛",quota=0)
+        def view(r):
+            res=self.client.get(f"/round/{r.pk}/allocation/?tab=panel")
+            return {role:(current,choices) for role,current,choices in res.context["roles"]}
+        for r in (self.round,other):
+            panel=view(r)
+            self.assertEqual(len(panel["J1"][1]),5)
+            self.assertEqual([p.name for p in panel["技术代表"][1]],["代表"])
+        self.assertFalse(self.other.official_set.exists())
+        self.assertEqual(str(view(self.round)["J1"][0]),str(prior.pk))
+        def save(r,**values):
+            self.meet.refresh_from_db()
+            return self.client.post(f"/meet/{self.meet.pk}/pool/",dict(stage=r.pk,op="panel",revision=self.meet.revision,**values))
+        choice=view(other)["J1"][1][0].choice_id
+        self.assertEqual(save(other,J1=choice,J2=choice).status_code,400)
+        self.assertEqual(save(other,J3=choice).status_code,302)
+        self.meet.refresh_from_db()
+        self.assertIsNone(self.meet.athletes)
+        self.assertIsNone(self.meet.age_groups)
+        self.assertEqual(save(self.round,J2=prior.pk).status_code,302)
+        for stage,seat in [(self.round,"J2"),(sibling,"J2"),(other,"J3")]:
+            self.assertEqual([(p["position"],p["name"]) for p in metadata(stage)["officials"]],[(seat,"选派1")])
+            self.assertEqual(self.client.get("/",dict(page="devices",round=stage.pk)).context["officials"][0].position,seat)
+        self.assertEqual(save(other,source=self.round.pk).status_code,302)
+        self.assertEqual(metadata(other)["officials"][0]["position"],"J2")
+
+    def test_legacy_judge_keeps_assigned_seat_on_directory_edit(self):
+        judge=Official.objects.create(event=self.event,category="评分裁判",position="3",name="甲",unit="甲队")
+        link=self.round.roundofficial_set.create(official=judge)
+        data=dict(self.course_data(),**{"people-TOTAL_FORMS":"1","people-INITIAL_FORMS":"1",
+            "people-0-category":"评分裁判","people-0-name":"甲改","people-0-unit":"甲队"})
+        self.assertEqual(self.client.post(f"/meet/{self.meet.pk}/?tab=staff",data).status_code,302)
+        link.refresh_from_db()
+        self.assertEqual((link.role,link.official.name),("J3","甲改"))
+        self.assertEqual(self.other.official_set.get().name,"甲改")
+
+    def test_devices_follow_event_panel_without_reassigning_the_judge(self):
+        from django.test import Client
+        judge=Official.objects.create(event=self.event,category="评分裁判",position="评分裁判",name="甲",unit="甲队")
+        other=Official.objects.create(event=self.event,category="评分裁判",position="评分裁判",name="乙",unit="乙队")
+        issue=f"/event/{self.event.pk}/issue/"
+        payload=dict(position="J1",association=1,round=self.round.pk)
+        self.assertEqual(self.client.post(issue,dict(payload,official=judge.pk)).status_code,400)
+        self.round.roundofficial_set.create(official=judge,role="J1")
+        self.assertEqual(self.client.post(issue,payload).status_code,302)
+        terminal=Device.objects.get(position="J1").account
+        client=Client()
+        client.force_login(terminal)
+        self.assertContains(client.get("/",dict(round=self.round.pk)),"J1 · 甲")
+        second=Round.objects.create(event=self.event,discipline="AE",group="女子",name="决赛",quota=0)
+        self.assertContains(client.get("/",dict(round=second.pk)),"J1 · 未选派")
+        second.roundofficial_set.create(official=other,role="J1")
+        self.assertContains(client.get("/",dict(round=second.pk)),"J1 · 乙")
+        self.assertEqual(self.client.post(issue,dict(payload,official=other.pk)).status_code,400)
+        self.assertEqual(self.client.post(issue,dict(payload,round=second.pk)).status_code,302)
+        self.assertEqual(Device.objects.get(position="J1").account_id,terminal.pk)

@@ -60,6 +60,9 @@ def roster(request,pk):
                     from .models import Registration
                     from .declarations import store_attempt
                     for a in objects:
+                        if r.event.meeting.athletes is not None and not Registration.objects.filter(
+                                event=r.event,group=r.group,discipline=r.discipline,removed=False,bib=a.bib).exists():
+                            raise ValueError("请先从运动员库添加本项选手")
                         reg,_=Registration.objects.get_or_create(event=r.event,group=r.group,discipline=r.discipline,removed=False,bib=a.bib,defaults=dict(code="导入-"+a.bib,name=a.name,unit=a.unit,status="已确认"))
                         if (a.name,a.unit)!=(reg.name,reg.unit):raise ValueError("号码与本组报名身份不一致，请核对名册")
                         a.registration=reg

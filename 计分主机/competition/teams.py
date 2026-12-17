@@ -24,10 +24,10 @@ def parse_members(text,discipline):
         if not any(row): continue
         if len(row)!=len(KEYS): raise ValueError(f"第 {line} 行列数错误")
         member=dict(zip(KEYS,(v.strip() for v in row)))
-        if not all(member.values()) or any(len(v)>100 for v in member.values()):
+        if not all(v for k,v in member.items() if k!="bib" or member["slot"]!="替补") or any(len(v)>100 for v in member.values()):
             raise ValueError(f"第 {line} 行字段为空或过长")
         if member["gender"] not in ("男","女"): raise ValueError(f"第 {line} 行性别无效")
-        if member["athlete"] in identities or member["bib"] in bibs:
+        if member["athlete"] in identities or (member["bib"] and member["bib"] in bibs):
             raise ValueError(f"第 {line} 行报名编号或号码重复")
         identities.add(member["athlete"])
         bibs.add(member["bib"])

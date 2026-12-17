@@ -1,0 +1,5 @@
+<input type="hidden" name="operation" value="{{ operation }}">
+<input type="hidden" name="generation" value="{{ generation }}">
+<input type="hidden" name="tab" value="{{ tab }}">
+<input type="hidden" name="stage" value="{% if tab == 'motion' %}{{ stage.id }}{% else %}{{ stage.anchor }}{% endif %}">
+<input type="hidden" name="jump" value="{{ jump }}">

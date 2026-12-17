@@ -1,0 +1,50 @@
+{% load assets %}
+<section class="card athletes">
+  <header>
+    <div><h2>{{selection.event.meeting.title}}</h2><small>运动员库　{{total_people}} 人</small></div>
+    <a class="btn" href="/?page=entries&amp;view=group&amp;round={{selection.pk}}">小项编排</a>
+    <a class="btn" href="/round/{{selection.pk}}/athletes/template/">下载赛事模板</a>
+    <form method="post" enctype="multipart/form-data" action="/round/{{selection.pk}}/athletes/">{% csrf_token %}
+      <input type="file" hidden name="file" accept=".xlsx" aria-label="赛事名单">
+      <button type="button" class="btn primary" id="chooseAthletes">导入名单</button>
+    </form>
+  </header>
+  <form class="athleteFilters" method="get">
+    <input type="hidden" name="page" value="entries"><input type="hidden" name="round" value="{{selection.pk}}">
+    <input type="search" name="q" value="{{query}}" placeholder="姓名、单位或号码布" aria-label="搜索运动员">
+    <select name="age" aria-label="筛选组别"><option value="">全部组别</option>
+      {% for age in ages %}<option {% if age_filter == age %}selected{% endif %}>{{age}}</option>{% endfor %}
+    </select>
+    <select name="item" aria-label="筛选参赛小项"><option value="">全部小项</option>
+      {% for r in all_items %}<option value="{{r.pk}}" {% if item_filter == r.pk|stringformat:"s" %}selected{% endif %}>{{r.label}}</option>{% endfor %}
+    </select>
+    <button class="btn">查询</button>
+    {% if query or item_filter or age_filter %}<a href="/?page=entries&amp;round={{selection.pk}}">清除筛选</a><small>{{people|length}} 人</small>{% endif %}
+  </form>
+  <table>
+    <thead><tr><th>姓名</th><th>性别</th><th>出生年份</th><th>组别</th><th>单位</th><th>参赛小项与号码布</th><th>操作</th></tr></thead>
+    <tbody>
+    {% for p in people %}
+      <tr>
+        <td><strong>{{p.name}}</strong></td><td>{{p.sex|default:"—"}}</td><td>{{p.birth_year|default:"—"}}</td><td>{{p.ages}}</td><td>{{p.unit}}</td>
+        <td>{% for item in p.items %}<a href="/?page=entries&amp;view=group&amp;round={{item.stage.pk}}&amp;q={{p.name|urlencode}}"><span>{{item.stage.label}}{% if item.member %}　{{item.member.team}} 队 · {{item.member.slot}}{% endif %}</span><b>{{item.bib|default:"待编排"}}</b></a>{% endfor %}</td>
+        <td><button class="btn" type="button" data-person="{{p.key}}" data-name="{{p.name}}" data-unit="{{p.unit}}" data-sex="{{p.sex}}" data-birth_year="{{p.birth_year|default_if_none:''}}" data-ages="{{p.ages}}" data-count="{{p.items|length}}">修改资料</button></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="7">{% if total_people %}没有匹配的运动员{% else %}下载赛事模板，每人一行，选择参加的小项后导入{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <dialog id="athleteProfile" aria-labelledby="profileTitle">
+    <form method="post" action="/round/{{selection.pk}}/athletes/">{% csrf_token %}
+      <h2 id="profileTitle">修改资料</h2><small></small>
+      <input type="hidden" name="person">
+      <label>姓名<input name="name" maxlength="59" required></label>
+      <label>单位<input name="unit" maxlength="100" required></label>
+      <label>性别<select name="sex" required><option value="">请选择</option><option>男</option><option>女</option></select></label>
+      <label>出生年份<input name="birth_year" type="number" min="1850"></label>
+      <div><button type="button" class="btn" id="cancelProfile">取消</button><button class="btn primary">保存</button></div>
+    </form>
+  </dialog>
+</section>
+<script src="{% versioned_static 'competition/athletes.js' %}" defer></script>

@@ -1,0 +1,47 @@
+.athletePage .athletes{padding:0;overflow:hidden;animation:poolIn .16s ease-out}
+.athletePage .athletes header,.athletePage .athletes .athleteFilters{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:16px 20px;margin:0}
+.athletePage .athletes header>div{margin-right:auto}
+.athletes h2{margin:0 0 4px}
+.athletes small{color:var(--soft);font-size:14px}
+.athletePage .athletes header form{padding:0;margin:0}
+.athletes [hidden]{display:none!important}
+.athletes .athleteFilters :is(input,select){width:min(280px,100%);min-width:0}
+.athletePage .athletes table{width:100%;table-layout:fixed}
+.athletePage .athletes :is(th,td){white-space:normal;overflow-wrap:anywhere;text-align:left;padding:10px 16px;vertical-align:middle}
+.athletes th:nth-child(1){width:11%}.athletes th:nth-child(2){width:7%}.athletes th:nth-child(3){width:11%}.athletes th:nth-child(4){width:11%}.athletes th:nth-child(5){width:18%}.athletes th:last-child{width:132px}
+.athletes td a{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:32px;color:#002395;text-decoration:none}
+.athletes td a:hover span{text-decoration:underline}
+.athletes td b{font-variant-numeric:tabular-nums;color:#354567;flex:none}
+.athletePage .athletes td[colspan]{text-align:center;padding:56px 12px;color:var(--soft)}
+.athletes .btn{transition:transform .14s,opacity .14s}
+.athletes .btn:active{transform:scale(.97)}
+.athletes dialog{width:min(440px,94vw);border:0;padding:24px;border-radius:8px;color:#091a3a;opacity:0;transform:translateY(6px);transition:opacity .16s,transform .16s,display .16s allow-discrete,overlay .16s allow-discrete}
+.athletes dialog[open]{opacity:1;transform:none}
+@starting-style{.athletes dialog[open]{opacity:0;transform:translateY(6px)}}
+.athletes dialog::backdrop{background:#00103466}
+.athletePage .athletes dialog form{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:0;margin:0}
+.athletes dialog :is(h2,small,div,label:nth-of-type(-n+2)){grid-column:1/-1}
+.athletes dialog label{display:grid;gap:6px;min-width:0}
+.athletes dialog :is(input,select){width:100%;min-width:0}
+.athletes dialog div{display:flex;gap:10px;justify-content:flex-end;margin-top:6px}
+@keyframes poolIn{from{opacity:0;transform:translateY(4px)}}
+@media(max-width:860px){
+ .athletePage .headerNav{flex-wrap:wrap}
+ .athletePage :is(.headerDirect,.headerMenu>summary){padding-inline:4px;font-size:13px}
+ .athletePage .athletes :is(a,button,input,select){min-height:44px;font-size:16px}
+ .athletePage .athletes :is(header,.athleteFilters){gap:6px;padding:12px}
+ .athletes header>div,.athletes .athleteFilters input[type=search]{width:100%}
+ .athletePage .athletes .btn{padding-inline:8px;font-size:14px}
+ .athletes .athleteFilters select{flex:1}
+ .athletes .athleteFilters select[name=age]{flex:0 1 105px}
+ .athletes .athleteFilters a{display:flex;align-items:center}
+ .athletePage .athletes :is(table,tbody){display:block;min-width:0}
+ .athletes thead{display:none}
+ .athletePage .athletes tr{display:grid;grid-template-columns:1fr auto auto auto;gap:4px 12px;align-items:center;padding:12px;border-top:1px solid var(--line)}
+ .athletePage .athletes td{display:block;padding:0;border:0;background:white}
+ .athletes td:nth-child(4){grid-column:1/4;color:#002395;font-weight:600}
+ .athletes td:nth-child(5),.athletes td:nth-child(6),.athletes td[colspan]{grid-column:1/-1}
+ .athletes td:nth-child(7){grid-column:4;grid-row:1}
+ .athletes td a{border-top:1px solid var(--line)}
+}
+@media(prefers-reduced-motion:reduce){.athletePage .athletes,.athletes dialog,.athletes .btn{animation:none;transition:none}}

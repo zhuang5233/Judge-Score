@@ -1,6 +1,7 @@
 <section class="card"><header><h2>岗位与执裁人员</h2></header>
 <form method="post" action="/event/{{selection.event_id}}/issue/">{% csrf_token %}<input type="hidden" name="round" value="{{selection.pk}}"><input type="hidden" name="association" value="1">
 <label>终端岗位 <select name="position" id="terminal-position">{% for pos in positions %}<option>{{pos}}</option>{% endfor %}</select></label>
+{% if selection.event.meeting_id %}<a id="seat-panel" href="/round/{{selection.pk}}/allocation/?tab=panel" hidden>执裁人员</a>{% endif %}
 <label>关联人员 <select name="official" id="terminal-official"><option value="">手动填写姓名</option>{% for o in officials %}<option value="{{o.pk}}" data-position="{{o.position}}" data-category="{{o.category}}" data-panel="{% if o.pk in panel %}1{% endif %}">{{o.name}} · {{o.position}}{% if o.unit %} · {{o.unit}}{% endif %}{% if o.pk in panel %}（本轮）{% endif %}</option>{% endfor %}</select></label>
 <label id="terminal-name-label">姓名 <input name="name" id="terminal-name" maxlength="80" required placeholder="岗位人员姓名"></label>
 <button class="btn primary">生成岗位入口</button></form>
@@ -10,7 +11,7 @@
 <p>在岗位电脑输入场内主机地址，接一个斜杠和本行的 8 位数字即可进入。短地址长期有效，可收藏后重复使用。</p>
 <table><thead><tr><th>岗位／人员</th><th>比赛</th><th>岗位码</th><th>岗位短地址</th><th>状态</th><th>操作</th></tr></thead>
 <tbody>{% for d in devices %}<tr id="terminal-{{d.pk}}">
-<td><strong>{{d.position}}</strong><br>{{d.account.first_name|default:"尚未关联"}}</td><td>{{d.event.title}}</td>
+<td><strong>{{d.position}}</strong><br>{{d.display_name|default:"尚未关联"}}</td><td>{{d.event.title}}</td>
 <td>{% if d.entry_code %}<strong style="white-space:nowrap;font-variant-numeric:tabular-nums">{{d.entry_code|slice:":4"}} {{d.entry_code|slice:"4:"}}</strong>{% else %}—{% endif %}</td>
 <td>{% if d.entry_url %}<input type="text" readonly aria-label="{{d.position}} 岗位专用地址" id="entry-{{d.pk}}" value="{{d.entry_url}}" style="max-width:100%;width:24em" onclick="this.select()">
 <button type="button" data-copy="entry-{{d.pk}}">复制地址</button>{% elif d.account.is_active %}连接场内网络后显示地址{% else %}—{% endif %}</td>
@@ -29,7 +30,11 @@ document.querySelectorAll('[data-copy]').forEach(button=>button.addEventListener
  } catch {button.textContent='已选中，请手动复制'}
 }));
 const seat=document.getElementById('terminal-position'),person=document.getElementById('terminal-official'),name=document.getElementById('terminal-name');
-function setName(){name.required=!person.value;name.disabled=Boolean(person.value);document.getElementById('terminal-name-label').hidden=Boolean(person.value)}
+function setName(){
+ const manual=!person.disabled&&!person.value;
+ name.required=manual;name.disabled=!manual;
+ document.getElementById('terminal-name-label').hidden=!manual;
+}
 function suggest(){
  const choices=[...person.options].filter(o=>{
    const raw=o.dataset.position?.trim().normalize('NFKC').toUpperCase();
@@ -37,7 +42,16 @@ function suggest(){
    return (number?'J'+number[1]:raw)===seat.value;
  });
  const panel=choices.filter(o=>o.dataset.panel==='1');const list=panel.length?panel:choices;
- person.value=list.length===1?list[0].value:'';setName()
+ const link=document.getElementById('seat-panel');
+ const bound=Boolean(link && seat.value.startsWith('J'));
+ person.value=list.length===1?list[0].value:'';
+ person.disabled=bound;
+ person.parentElement.hidden=bound;
+ if(link){
+   link.hidden=!bound;
+   link.textContent=bound&&person.value?person.selectedOptions[0].textContent+' · 执裁人员':'未选派 · 执裁人员';
+ }
+ setName()
 }
 seat.addEventListener('change',suggest);person.addEventListener('change',setName);suggest();
 }

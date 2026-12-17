@@ -43,3 +43,58 @@
 .host .libraryBackupSection form.libraryTools{display:flex!important;gap:8px}
 .libraryBackup .managementNote{margin:12px 0 0;font-size:13px;color:var(--soft)}
 @media(max-width:700px){.libraryHeader{gap:8px}.libraryActionsBar .btn,.libraryBackup button{min-height:44px}.libraryBackup .libraryTools{align-items:stretch}}
+
+.meetingStaff{margin-bottom:24px}
+.meetingStaff>.courseHeading{margin-bottom:8px}
+.meetingStaff>p{font-size:14px;color:var(--soft);margin:0}
+.meetingStaffRow{display:grid;align-items:start;grid-template-columns:minmax(128px,1fr) repeat(3,minmax(0,1.2fr)) auto;gap:8px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.meetingStaffRow[hidden],.meetingStaffRow [data-duty][hidden]{display:none}
+@media(min-width:701px){.meetingStaffRow:has([data-duty][hidden]){grid-template-columns:minmax(128px,1fr) 1.2fr 2.4fr auto}}
+.meetingStaffRow label{font-size:13px;color:var(--soft)}
+.meetingStaffRow input,.meetingStaffRow select{display:block;width:100%;min-width:0;min-height:40px}
+.meetingStaffAction{align-self:end}
+.meetingStaffAction .btn{min-height:40px}
+.meetingStaffRow>.errorlist{grid-column:1/-1}
+.meetingStaffAdded{animation:managementAppear 160ms ease-out}
+.competitionSetup .competitionName{margin-bottom:16px}
+@media(max-width:700px){
+ .meetingStaff>.courseHeading{flex-direction:row;align-items:center}
+ .meetingStaffRow{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .meetingStaffAction{grid-column:2;justify-self:end}
+ .meetingStaffRow input,.meetingStaffRow select,.meetingStaff button,.competitionSetup input,.competitionSetup select,.competitionSetup button{font-size:16px;min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){.meetingStaffAdded{animation:none}}
+@media(max-width:420px){
+ :is(.meetingPage,.competitionSetup) .headerNav{flex-wrap:wrap}
+ :is(.meetingPage,.competitionSetup) :is(.headerDirect,.headerMenu>summary){padding-inline:4px;font-size:13px}
+}
+
+#builder #schedule{scroll-margin-top:64px}
+#builder #schedule .hostGroupControls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+#schedule .hostGroupControls :is(input,select){width:100%;min-width:0}
+#schedule .scheduleActions{display:flex;gap:8px}
+#schedule .scheduleActions .primary{flex:1}
+#schedule #groups{margin:16px 0 0;padding:0}
+#schedule #groups:empty,#schedule #schedule-feedback:empty{display:none}
+#schedule #groups li{display:grid;grid-template-columns:minmax(160px,1fr) 2fr auto auto;align-items:center;gap:12px;margin:0;padding:10px 12px;border-top:1px solid var(--line)}
+#schedule #groups span{font-variant-numeric:tabular-nums;color:var(--soft)}
+#schedule #groups li.editing{background:#eff5ff}
+#schedule #groups .btn,#schedule #editingGroup{color:#002395}
+#schedule button{transition:transform 140ms,opacity 140ms}
+#schedule button:active{transform:scale(.97)}
+#schedule #groups li,#schedule #editingGroup:not(:empty),#cancelGroup{animation:managementAppear 160ms ease-out}
+@media(max-width:1050px){
+  #builder #schedule .hostGroupControls{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  #builder #schedule .hostGroupControls{gap:10px}
+  #schedule .hostGroupControls label{min-width:0}
+  #schedule .hostGroupControls label:has(:is(#age,#preMode,#repeatQualified,#finalMode)),#schedule .scheduleActions{grid-column:1/-1}
+  #builder :is(input:not([type=checkbox]),select,button){min-height:44px;font-size:16px}
+  #builder :is(.scheduleRound,#shared-conditions fieldset){min-width:0;margin-inline:0}
+  #schedule #groups li{grid-template-columns:1fr auto auto;gap:6px;padding:10px 0}
+  #schedule #groups span{grid-column:1/-1;grid-row:2;font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){
+  #schedule button,#schedule #groups li,#schedule #editingGroup:not(:empty),#cancelGroup{animation:none;transition:none;transform:none}
+}

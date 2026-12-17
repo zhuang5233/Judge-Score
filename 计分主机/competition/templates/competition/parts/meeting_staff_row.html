@@ -1,0 +1,10 @@
+<div class="meetingStaffRow"{% if person.DELETE.value %} hidden{% endif %}>
+  {% for field in person.visible_fields %}{% if field.name != "DELETE" %}
+  <div{% if field.name == "position" %} data-duty{% if person.category.value == "评分裁判" %} hidden{% endif %}{% endif %}>
+    <label for="{{field.id_for_label}}">{{field.label}}</label>
+    {{field}}{{field.errors}}
+  </div>
+  {% endif %}{% endfor %}
+  <div class="meetingStaffAction">{{person.DELETE.as_hidden}}<button type="button" class="btn" data-remove-person aria-label="删除此人员">删除</button></div>
+  {{person.non_field_errors}}
+</div>

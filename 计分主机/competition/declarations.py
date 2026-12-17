@@ -60,7 +60,7 @@ def sync_entry(row,operator):
             team,member=m["team"],int(m["slot"])
         seq=Attempt.objects.filter(round=r).aggregate(n=Max("sequence"))["n"] or 0
         for jump in range(1,r.jumps+1):
-            a=Attempt.objects.filter(round=r,jump=jump,bib=row.bib).first()
+            a=Attempt.objects.filter(round=r,jump=jump,bib=row.bib).exclude(status="取消编排").first()
             if a:
                 if a.registration_id==row.pk and a.status=="退赛" and a.record_set.filter(note__startswith="报名撤回").exists():
                     a.status="就绪"; a.revision+=1

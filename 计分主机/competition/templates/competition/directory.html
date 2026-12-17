@@ -1,0 +1,88 @@
+{% load assets %}<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{m.title}} · 一苇</title>{% include "competition/parts/styles.html" %}
+<link rel="stylesheet" href="{% versioned_static 'competition/directory.css' %}"></head>
+<body><div class="app host horizontalHost meetingPage poolPage">{% include "competition/parts/sidebar.html" %}
+<main><div class="topbar"><a href="/?page=library">赛事库</a><span>›</span><a href="/meet/{{m.pk}}/?tab=items">{{m.title}}</a>
+{% if allocation %}<span>›</span><strong>{{event.title}}</strong>
+<select aria-label="切换小项" onchange="location.href=this.value">{% for r in stages %}<option value="/round/{{r.pk}}/allocation/?tab={{tab}}" {% if r.group == selection.group and r.discipline == selection.discipline %}selected{% endif %}>{{r.group}}</option>{% endfor %}</select>{% endif %}</div>
+<div class="workspace">
+{% if allocation %}{% include 'competition/parts/item_tabs.html' %}{% else %}{% include 'competition/parts/meeting_tabs.html' %}{% endif %}
+<section class="card poolBox">
+{% if tab == "groups" %}
+<form method="post" class="poolLine">{% include 'competition/parts/pool_fields.html' %}<input name="name" maxlength="80" placeholder="组别名称" aria-label="新组别名称" required><button class="btn primary" name="op" value="group">添加组别</button></form>
+<div id="groupList">
+{% for label in ages %}<form draggable="true" method="post" class="poolLine ageRow">
+{% include 'competition/parts/pool_fields.html' %}<input name="old" type="hidden" value="{{label}}">
+<b>{{forloop.counter}}</b><input name="name" value="{{label}}" aria-label="组别名称" maxlength="80" required>
+<button class="btn" type="button" data-shift="-1" {% if forloop.first %}disabled{% endif %}>上移</button>
+<button class="btn" type="button" data-shift="1" {% if forloop.last %}disabled{% endif %}>下移</button>
+<button class="quietDanger" data-drop="{{label}}" type="button">删除</button>
+<button hidden name="op" value="group">保存</button></form>{% endfor %}
+</div>
+<form id="sortGroups" method="post">{% include 'competition/parts/pool_fields.html' %}<input type="hidden" name="op" value="sort"></form>
+<dialog id="dropGroup"><form method="post">{% include 'competition/parts/pool_fields.html' %}<h2>删除组别</h2><input type="hidden" name="old">
+<label>关联运动员和小项转入<select name="name"><option value="">不设组别</option>{% for a in ages %}<option>{{a}}</option>{% endfor %}</select></label>
+<footer><button type="button" data-close>取消</button><button class="quietDanger" name="op" value="drop">确认删除</button></footer></form></dialog>
+{% elif tab == "panel" %}
+<form method="post">{% include 'competition/parts/pool_fields.html' %}
+<div class="poolLine"><select name="source" aria-label="选择已有执裁名单"><option value="">选择其他小项</option>{% for r in sources %}<option value="{{r.pk}}">{{r.label}}</option>{% endfor %}</select>
+<button class="btn" name="op" value="panel" disabled id="copyPanel">沿用名单</button><a href="/meet/{{m.pk}}/?tab=staff">竞赛人员库</a></div>
+<div class="poolGrid">{% for role,current,choices in roles %}<label>{{role}}<select name="{{role}}"><option value="">未选派</option>{% for p in choices %}<option value="{{p.choice_id}}" {% if p.choice_id == current %}selected{% endif %}>{{p.name}} · {{p.unit}}</option>{% endfor %}</select></label>{% endfor %}</div>
+<fieldset><legend>仲裁及其他技术官员</legend>{% for p in officials %}<label class="checkLine"><input type="checkbox" name="extra" value="{{p.choice_id}}" {% if p.choice_id in extra %}checked{% endif %}>{{p.position}} · {{p.name}}</label>{% endfor %}</fieldset>
+<footer><button class="btn primary" name="op" value="panel" id="savePanel">保存执裁名单</button></footer></form>
+{% elif allocation and selection.discipline != "AE" %}
+<div class="poolLine"><button type="button" id="newTeam" class="btn primary">添加{% if selection.discipline == "AES" %}组合{% else %}队伍{% endif %}</button>
+<form class="poolLine" method="post">{% include 'competition/parts/pool_fields.html' %}<label>起始号 <input type="number" name="first" value="1" min="1" max="999999" required></label><button class="btn" name="op" value="renumber">编排{% if selection.discipline == "AES" %}组合号{% else %}队号{% endif %}</button></form></div>
+{% for team in teams %}<section class="teamLine">
+<strong>{{team.number}}　{{team.owner}}</strong>
+<div>{% for p in team.members %}<div><b>{{p.bib|default:"替补"}}</b> {{p.name}}　{{p.unit}}　{{p.slot}}</div>{% endfor %}</div>
+<form class="poolLine" method="post">{% include 'competition/parts/pool_fields.html' %}<input type="hidden" name="team" value="{{team.number}}">
+<button class="btn" type="button" data-edit-team="{{forloop.counter0}}">调整成员</button><button name="op" value="remove_team" class="quietDanger" data-confirm="移出整队及对应待发记录？">移出本项</button></form>
+</section>{% empty %}<p>暂无组队报名</p>{% endfor %}
+{{teams|json_script:"teamData"}}
+<dialog id="teamEdit"><form method="post">{% include 'competition/parts/pool_fields.html' %}<h2>{{selection.group}}</h2><input type="hidden" name="team">
+<label>报队单位<select name="owner" required><option value="">选择单位</option>{% for unit in units %}<option>{{unit}}</option>{% endfor %}</select></label>
+<label>{% if selection.discipline == "AES" %}组合号{% else %}队号{% endif %}<input name="number" type="number" min="1" max="999999" placeholder="自动编排"></label>
+{% for slot in slots %}<label>{{slot}}<select name="{{slot}}" data-slot {% if '替补' not in slot %}required{% endif %}><option value="">选择运动员</option>
+{% for p in people %}{% if not age or age == p.age %}{% if not sex or sex == p.sex %}<option value="{{p.uid}}" data-unit="{{p.unit}}" data-used="{{p.joined|yesno:'1,0'}}">{{p.name}} · {{p.unit}} · {{p.sex}} {{p.age}}</option>{% endif %}{% endif %}{% endfor %}</select></label>{% endfor %}
+<footer><button type="button" data-close>取消</button><button class="btn primary" name="op" value="team">保存</button></footer></form></dialog>
+{% else %}
+{% if not allocation %}
+<div class="poolLine">
+<a class="btn" href="/meet/{{m.pk}}/pool/template/">下载模板</a>
+<form method="post" enctype="multipart/form-data">{% include 'competition/parts/pool_fields.html' %}<input hidden type="file" name="file" accept=".xlsx"><input type="hidden" name="op" value="upload"><button type="button" class="btn primary" id="importPool">导入名单</button></form>
+<button type="button" class="btn" id="newPerson">添加运动员</button>
+<button type="button" class="btn" id="bibStart">编排号码布</button>
+<button type="submit" form="members" class="quietDanger" name="op" value="delete" data-confirm="删除所选运动员？">批量删除</button>
+</div>
+<dialog id="numberDialog"><form method="post">{% include 'competition/parts/pool_fields.html' %}<h2>编排空缺号码布</h2><label>起始号码<input name="first" type="number" value="1" min="1" max="999999" required></label><footer><button type="button" data-close>取消</button><button class="btn primary" name="op" value="number">编排</button></footer></form></dialog>
+<dialog id="personEdit"><form method="post">{% include 'competition/parts/pool_fields.html' %}<h2>运动员资料</h2>
+<input name="key" type="hidden">
+<div class="poolGrid"><label>号码布<input name="bib" maxlength="20"></label><label>姓名<input name="name" maxlength="59" required></label>
+<label>性别<select name="sex" required><option value="">请选择</option><option>男</option><option>女</option></select></label>
+<label>出生年份<input name="birth_year" type="number" min="1850"></label>
+<label>单位<input name="unit" maxlength="100" required list="unitList"></label><datalist id="unitList">{% for unit in units %}<option value="{{unit}}">{% endfor %}</datalist>
+<label>组别<select name="age"><option value="">不设组别</option>{% for a in ages %}<option>{{a}}</option>{% endfor %}</select></label></div>
+<footer><button type="button" data-close>取消</button><button class="btn primary" name="op" value="person">保存</button></footer></form></dialog>
+{% endif %}
+<div class="poolLine" id="filters">
+<input type="search" placeholder="姓名、号码布或单位" aria-label="搜索运动员">
+<select aria-label="单位筛选" data-filter="unit"><option value="">全部单位</option>{% for u in units %}<option>{{u}}</option>{% endfor %}</select>
+<select aria-label="性别筛选" data-filter="sex"><option value="">全部性别</option><option {% if sex == '男' %}selected{% endif %}>男</option><option {% if sex == '女' %}selected{% endif %}>女</option></select>
+<select aria-label="组别筛选" data-filter="age"><option value="">全部组别</option>{% for a in ages %}<option {% if age == a %}selected{% endif %}>{{a}}</option>{% endfor %}<option>不设组别</option></select>
+{% if allocation %}<select aria-label="参赛状态" data-filter="joined"><option value="1">已报名</option><option value="0">可添加</option></select>
+{% else %}<select aria-label="参赛小项" data-filter="items"><option value="">全部小项</option><option value="none">未分配</option>{% for r in options %}<option value="{{r.pk}}">{{r.label}}</option>{% endfor %}</select>{% endif %}
+<button type="button" class="btn" id="resetFilter">清除筛选</button>
+</div>
+<form method="post" id="members">{% include 'competition/parts/pool_fields.html' %}
+<div class="poolLine"><span id="matchCount" aria-live="polite"></span>
+{% if allocation %}<button type="button" class="btn primary" id="pick">添加运动员</button><button name="op" value="join" class="btn primary">添加所选</button><button name="op" value="leave" class="quietDanger" data-confirm="将所选运动员移出本项？">移出本项</button>{% endif %}</div>
+<div class="tableScroll"><table><thead><tr><th><label class="checkLine"><input type="checkbox" id="selectAll" aria-label="全选筛选结果"></label></th><th>号码布</th><th>姓名</th><th>性别</th><th>出生年份</th><th>单位</th><th>组别</th><th>参赛项目</th>{% if not allocation %}<th>操作</th>{% endif %}</tr></thead>
+<tbody>{% for p in people %}<tr data-key="{{p.uid}}" data-bib="{{p.bib}}" data-name="{{p.name}}" data-unit="{{p.unit}}" data-sex="{{p.sex}}" data-birth_year="{{p.birth_year|default_if_none:''}}" data-age="{{p.age}}" data-items="{% for i in p.items %}{{i.pk}} {% empty %}none{% endfor %}" data-joined="{{p.joined|yesno:'1,0'}}">
+<td><label class="checkLine"><input name="keys" value="{{p.uid}}" type="checkbox" aria-label="选择{{p.name}}"></label></td><td><b>{{p.bib|default:"—"}}</b></td><td>{{p.name}}</td><td>{{p.sex}}</td><td>{{p.birth_year|default:"—"}}</td><td>{{p.unit}}</td><td>{{p.ages|default:p.age|default:"不设组别"}}</td>
+<td>{% for i in p.items %}<a href="/round/{{i.pk}}/allocation/">{{i.label}}</a>{% empty %}未分配{% endfor %}</td>
+{% if not allocation %}<td><button class="btn" type="button" data-edit>修改</button></td>{% endif %}</tr>{% endfor %}</tbody></table></div></form>
+{% endif %}
+</section></div></main></div>
+<script src="{% versioned_static 'competition/directory.js' %}" defer></script></body></html>

@@ -23,7 +23,7 @@
 {% if scoring_open %}
 <section class="judgeKeyboard"><header><strong>数字键盘</strong><span id="keyTarget">{{score_fields.0.0}}</span></header>
 <div class="keypad" aria-label="触屏数字键盘">{% for n in "123456789" %}<button type="button" data-key="{{n}}">{{n}}</button>{% endfor %}<button type="button" data-key="clear">清空</button><button type="button" data-key="0">0</button><button type="button" data-key="back">退格</button></div></section>{% endif %}
-<footer class="judgeSeat" aria-label="{{job}} · {{request.user.first_name}}"><div><strong>{{job}}</strong><span>{{request.user.first_name}}</span></div><p id="network" role="status">正在连接计分主机</p></footer>
+<footer class="judgeSeat" aria-label="{{job}} · {{seat_name}}"><div><strong>{{job}}</strong><span>{{seat_name}}</span></div><p id="network" role="status">正在连接计分主机</p></footer>
 </section>
 </div></main>{% include "competition/parts/terminal_replay.html" %}
 <script>

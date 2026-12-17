@@ -1,0 +1,83 @@
+.meetTabs,.poolPage .poolLine,.poolPage .topbar,.poolPage .poolBox footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.meetTabs{gap:4px 16px;border-bottom:1px solid var(--line);margin:0 0 16px}
+.meetTabs a,.poolBox td a,.poolLine>a{display:inline-flex;align-items:center;text-decoration:none;min-height:36px;color:#002395}
+.meetTabs a{color:#445168;font-weight:500;border-bottom:3px solid transparent;padding:8px 4px}
+.meetTabs a[aria-current],.meetTabs a:hover{color:#002395;border-color:currentColor}
+.poolPage .topbar{justify-content:flex-start;height:auto;overflow-wrap:anywhere}
+.poolPage .poolBox{padding:16px 20px;animation:poolAppear .16s ease-out}
+.poolPage .poolBox form:not(.poolLine){display:block;margin:0;padding:0}
+.poolPage .poolBox .poolLine:not([hidden]){display:flex;gap:8px;justify-content:flex-start;margin:0 0 12px;padding:0}
+.poolPage .poolLine .poolLine{margin:0}
+.poolPage .poolBox [hidden],.meetingPage [hidden]{display:none!important}
+.poolPage .poolBox :is(button,.btn,input,select),.poolPage .topbar select{min-height:36px;min-width:0;max-width:100%;border-radius:4px}
+.poolPage .poolLine :is(select,input){width:auto;max-width:min(100%,320px)}
+.poolPage .poolBox :is(button,.btn){transition:transform .12s,opacity .12s;padding-inline:12px;font-size:14px;font-weight:500}
+.poolPage .poolBox button:active{transform:scale(.97)}
+.poolPage .quietDanger{color:#a12226;background:white;border:1px solid #e2cbcf}
+.poolPage :is(a,button,input,select):focus-visible{outline:2px solid #2357bf;outline-offset:2px}
+.poolPage .poolBox tr:has(input:checked) td{background:#edf3ff}
+.poolPage .poolBox :is(td,th){text-align:left;padding:8px;white-space:normal;overflow-wrap:anywhere}
+.poolPage .poolBox :is(b,strong){font-variant-numeric:tabular-nums;font-weight:600;color:#102654}
+.poolPage .poolBox td a{display:flex}
+.poolPage .poolBox :is(td,th):nth-child(2){text-align:center}
+@media(min-width:801px){.poolPage .poolBox :is(td,th):first-child{width:48px}}
+.poolPage .poolBox .checkLine{display:inline-flex;align-items:center;min-height:32px;min-width:32px;gap:8px;margin:0}
+.poolPage .poolBox input[type=checkbox]{min-height:20px;width:20px;height:20px;accent-color:#002395}
+.poolPage #matchCount{color:var(--soft);margin-right:auto;font-variant-numeric:tabular-nums}
+.poolPage .poolGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px;margin:16px 0}
+.poolPage .poolBox :is(.poolGrid,dialog) label{display:grid;gap:4px;min-width:0;color:#354460}
+.poolPage .poolBox :is(.poolGrid,dialog) :is(input,select){width:100%;font-size:16px}
+.poolPage .poolBox dialog{padding:24px;width:min(560px,94vw);max-height:92dvh;border:1px solid var(--line);border-radius:8px;color:#101d35;opacity:0;transform:translateY(4px);transition:transform .16s,opacity .16s,display .16s allow-discrete,overlay .16s allow-discrete}
+.poolPage .poolBox dialog[open]{opacity:1;transform:none}
+@starting-style{.poolPage .poolBox dialog[open]{opacity:0;transform:translateY(4px)}}
+.poolPage dialog::backdrop{background:#07163266}
+.poolPage .poolBox dialog form:not(.poolLine){display:grid;gap:12px}
+.poolPage .poolBox dialog h2{margin:0;font-weight:600;font-size:18px}
+.poolPage .poolBox footer{justify-content:flex-end;margin-top:16px}
+.poolPage .poolBox fieldset{border:1px solid var(--line);display:flex;gap:16px;flex-wrap:wrap;padding:12px}
+.poolPage .teamLine{display:grid;grid-template-columns:1fr 2fr auto;align-items:center;gap:16px;padding-block:12px;border-top:1px solid var(--line);line-height:1.8}
+.poolPage .teamLine b,.poolPage .ageRow b{display:inline-block;min-width:48px}
+.poolPage .ageRow{cursor:grab;padding-top:8px!important;border-top:1px solid var(--line)}
+.poolPage .ageRow input{flex:1}
+@keyframes poolAppear{from{opacity:0;transform:translateY(4px)}}
+@media(max-width:800px){
+ .meetingPage .headerNav{flex-wrap:wrap}
+ .poolPage .poolBox{padding:12px}
+ .poolPage .poolBox :is(button,.btn,select,input),.poolPage .poolBox .checkLine,.poolPage .topbar :is(select,a),.meetTabs a,.poolPage .poolBox a{min-height:44px;min-width:44px}
+ .poolPage :is(input,select){font-size:16px}
+ .poolPage .poolBox .poolLine:not([hidden]){gap:8px 4px}
+ .poolPage .poolBox .ageRow :is(button,.btn){padding-inline:4px}
+ .poolPage .poolBox .checkLine input[type=checkbox]{min-width:20px;min-height:20px}
+ .poolPage .poolBox .checkLine{justify-content:center}
+ .poolPage .poolBox tbody tr td:nth-child(6){grid-column:3/-1}
+ .poolPage .poolBox tbody tr td:nth-child(7){grid-column:2/-1}
+ .poolPage .ageRow b{min-width:20px}
+ .poolPage .teamLine{grid-template-columns:1fr;gap:8px}
+ .poolPage .poolBox :is(tbody,table){display:block;min-width:0;width:100%}
+ .poolPage .poolBox thead{display:block}
+ .poolPage .poolBox thead th:not(:first-child){display:none}
+ .poolPage .poolBox thead label:after{content:"全选筛选结果"}
+ .poolPage .poolBox tbody tr{display:grid;grid-template-columns:44px auto 1fr auto;align-items:center;gap:4px 8px;padding:8px 0;border-top:1px solid var(--line)}
+ .poolPage .poolBox td{padding:0;border:0;background:transparent}
+ .poolPage .poolBox td:nth-child(5){grid-column:2}
+ .poolPage .poolBox td:nth-child(8){grid-column:2/-1}
+ .poolPage .poolBox td:nth-child(9){grid-column:4;grid-row:1}
+ .poolPage .poolBox td:nth-child(4){grid-row:2;grid-column:1;text-align:center}
+ .poolPage #filters>*{flex:1 1 44%}
+ .poolPage #filters input{flex-basis:100%}
+}
+@media(prefers-reduced-motion:reduce){.poolPage .poolBox,.poolPage .poolBox dialog,.poolPage .poolBox :is(button,.btn){animation:none;transition:none}}
+.poolPage .poolBox .tableScroll,.poolPage .poolBox table{width:100%;max-width:100%}
+.poolPage .poolBox .tableScroll{overscroll-behavior-y:auto}
+.poolPage .poolBox form:not(.poolLine)>.poolLine{width:100%}
+.poolPage .poolBox form:not(.poolLine)>.poolGrid{width:100%}
+.poolPage .poolBox dialog form:not(.poolLine) .poolGrid{grid-template-columns:1fr 1fr}
+.poolPage .poolBox dialog form label{width:100%}
+.poolPage .poolBox .poolLine>a{min-width:44px}
+@media(max-width:800px){
+ .poolPage .poolBox .poolLine:not([hidden]){gap:8px}
+ .poolPage .poolBox .ageRow:not([hidden]){gap:4px}
+ .poolPage .poolBox dialog form:not(.poolLine) .poolGrid{grid-template-columns:1fr}
+ .poolPage .poolBox .poolLine input[type=search]{min-width:100%}
+ .poolPage .poolBox .poolGrid select,.poolPage .poolBox .poolLine :is(input,select){font-size:16px}
+}

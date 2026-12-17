@@ -5,7 +5,8 @@ from django.db import transaction
 from django.http import HttpResponse, FileResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.views.decorators.http import require_POST
-from .models import Meeting, Event, Round, VenueMeasure, ReportBook, Official, RoundOfficial
+from . import meeting_staff
+from .models import Meeting, Event, VenueMeasure, ReportBook
 from .setup import EventForm
 from .workspace import NAV
 from .printing import print_events
@@ -25,12 +26,14 @@ def apply_course(event,rows):
 @transaction.atomic
 def meeting(request,pk=None):
     if not request.user.is_superuser: return HttpResponse(status=403)
-    m=get_object_or_404(Meeting.objects.select_for_update(),pk=pk) if pk else Meeting()
+    m=get_object_or_404(Meeting.objects.select_for_update(),pk=pk) if pk else Meeting(age_groups=[],athletes={})
     op=request.POST.get("op")
     form=EventForm(request.POST if op=="save" else None,initial={**m.details,"title":m.title})
     data=request.POST if op=="save" else None
     course_form=CourseForm(data,course=m.course)
     kickers=Kickers(data,initial=kicker_initial(m.course),prefix="kickers")
+    staff_data=data if data is not None and "people-TOTAL_FORMS" in data else None
+    staff=meeting_staff.Staff(staff_data, initial=meeting_staff.roster(m), prefix="people")
     if request.method=="POST":
         if str(m.revision)!=request.POST.get("revision"):return HttpResponse("赛事资料已更新，请刷新",status=409)
         if op=="add" and pk:
@@ -42,37 +45,48 @@ def meeting(request,pk=None):
             apply_course(event,m.course)
             m.revision+=1
             m.save(update_fields=["revision"])
+            meeting_staff.seed(event,m)
             if request.POST.get("copy"):
                 source=get_object_or_404(Event,pk=request.POST["copy"],kind=kind)
-                officials={}
-                for person in source.official_set.all():
-                    old_id=person.pk
-                    person.pk=None;person.event=event;person.save()
-                    officials[old_id]=person
                 for stage in source.round_set.order_by("pk"):
-                    panel=list(stage.roundofficial_set.values_list("official_id",flat=True))
-                    stage.pk=None;stage.event=event;stage.paused=False
+                    stage.pk=None;stage.event=event;stage.paused=False;stage.phase="准备"
                     stage.start_time=stage.end_time=stage.measured_at=None
                     stage.result_overrides={}
                     stage.save()
-                    for old_id in panel:RoundOfficial.objects.create(round=stage,official=officials[old_id])
+                if m.age_groups is not None:
+                    from .directory import age_of
+                    for group in event.round_set.values_list("group",flat=True):
+                        age=age_of(group)
+                        if age and age not in m.age_groups:
+                            m.age_groups.append(age)
+                    m.save(update_fields=["age_groups"])
                 from .rule_editions import save_edition,current
                 save_edition(event,[],current(event),request.user,"复制自 "+source.title)
             return redirect(f"/setup/event/{event.pk}/")
         if op=="save" and form.is_valid():
             valid_course=course_form.is_valid()
             valid_kickers=kickers.is_valid()
-            if valid_course and valid_kickers:
+            valid_staff=not staff.is_bound or staff.is_valid()
+            if valid_course and valid_kickers and valid_staff:
                 rows=course_form.course_rows()+[{key:row[key] for key in ("section","length","height","slope")} for row in kickers.cleaned_data if row and not row.get("DELETE")]
                 m.title=form.cleaned_data["title"]
                 m.details=json.loads(json.dumps({k:v for k,v in form.cleaned_data.items() if k!="title"},cls=DjangoJSONEncoder))
                 m.course=json.loads(json.dumps(rows,cls=DjangoJSONEncoder))
+                changes=list(staff.changes()) if staff.is_bound else []
+                if staff.is_bound:
+                    m.officials=[person for _,person in changes if person is not None]
                 m.revision+=1
                 m.save()
                 m.event_set.update(**m.details)
-                for e in m.event_set.order_by('pk'):apply_course(e,m.course)
-                return redirect(f"/meet/{m.pk}/")
-    return render(request,"competition/meeting.html",dict(m=m,form=form,course_form=course_form,kickers=kickers,kinds=KINDS,modes=FORMATS,templates=Event.objects.exclude(kind="").order_by("-date"),nav=NAV,page="library"))
+                for e in m.event_set.order_by('pk'):
+                    apply_course(e,m.course)
+                    if changes and not e.archived:
+                        meeting_staff.apply(e,changes)
+                tab=request.GET.get("tab")
+                return redirect(f"/meet/{m.pk}/"+(f"?tab={tab}" if tab in ("staff","course") else ""))
+    from .directory import TABS
+    tab=request.GET.get("tab","info")
+    return render(request,"competition/meeting.html",dict(m=m,tab=tab,meeting_tabs=TABS,form=form,course_form=course_form,kickers=kickers,staff=staff,kinds=KINDS,modes=FORMATS,templates=Event.objects.exclude(kind="").order_by("-date"),nav=NAV,page="library"))
 
 @staff_member_required
 @require_POST

@@ -171,7 +171,8 @@ def roster_catalog(selection,kind):
 
 
 def metadata(r):
-    officials=list((r.event.official_set.filter(roundofficial__round=r) if r.roundofficial_set.exists() else r.event.official_set.all()).values('category','position','name','unit'))
+    from .assignments import report_staff
+    officials=report_staff(r)
     officials.sort(key=lambda x:({'仲裁委员会':0,'赛事官员':1,'评分裁判':2}[x['category']],x['position']))
     return dict(officials=officials,course=list(r.event.venuemeasure_set.values('section','length','height','slope')),weather=r.weather,air=r.air_temperature,snow=r.snow_temperature,wind=r.wind_speed,wind_direction=r.wind_direction)
 

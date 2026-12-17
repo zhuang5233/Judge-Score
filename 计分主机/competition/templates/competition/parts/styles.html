@@ -7,8 +7,9 @@
 
 {% if page == "rank" %}<link rel="stylesheet" href="{% versioned_static 'competition/ranking.css' %}">{% endif %}
 
-{% if page == "library" %}<link rel="stylesheet" href="{% versioned_static 'competition/management.css' %}">{% endif %}
+{% if page == "library" or page == "rules" %}<link rel="stylesheet" href="{% versioned_static 'competition/directory.css' %}"><link rel="stylesheet" href="{% versioned_static 'competition/management.css' %}">{% endif %}
 
 {% if page == "certificates" %}<link rel="stylesheet" href="{% versioned_static 'competition/certificates.css' %}">{% endif %}
 
 <link rel="stylesheet" href="{% versioned_static 'competition/form-feedback.css' %}"><script src="{% versioned_static 'competition/form-feedback.js' %}" defer></script>
+{% if meeting_pool %}<link rel="stylesheet" href="{% versioned_static 'competition/athletes.css' %}">{% endif %}
