@@ -1,7 +1,7 @@
 from decimal import Decimal
 from django.db.models import Q
 from django.http import Http404
-from .models import Event,Record,Device,Attempt
+from .models import Event,Record,Device,Attempt,Round
 from .report_center import REPORT_PAGES
 
 PRINT_NAV=[*((key,label,"Printer") for key,(label,_) in REPORT_PAGES.items()),
@@ -16,6 +16,14 @@ NAV=[
     ("保障",[("devices","设备链接","Plugs"),("network","网络部署","Path"),("audit","操作记录","ClipboardText")]),
 ]
 
+def meeting_round(meeting):
+    if not meeting.pk:
+        return None
+    rounds=Round.objects.select_related("event").filter(event__meeting=meeting,event__archived=False)
+    if meeting.live_round:
+        return rounds.filter(pk=meeting.live_round).first() or rounds.first()
+    return rounds.first()
+
 def workspace_page(request):
     page=request.GET.get("page","desk")
     if page not in {key for group,items in NAV for key,_,icon in items}: page="desk"
@@ -26,6 +34,13 @@ def workspace_context(request,page,selection,starts,active):
     if selection and page!="library":
         ctx["project_rounds"]=list(selection.event.round_set.all())
         ctx["projects"]=list(dict.fromkeys((r.discipline,r.get_discipline_display()) for r in ctx["project_rounds"]))
+    if selection and (page in REPORT_PAGES or page=="certificates"):
+        from .report_center import print_group
+        labels={}
+        for stage in ctx["project_rounds"]:
+            key=(stage.discipline,stage.group)
+            if key not in labels: labels[key]=print_group(stage)
+            stage.print_label=labels[key]
     if selection and page in ("desk","starts"):
         from .difficulty import event_table
         ctx["edit_dd_table"]=event_table(selection.event)
@@ -56,8 +71,8 @@ def workspace_context(request,page,selection,starts,active):
         from .printing import print_events
         event=selection.event
         scope=print_events(request.user).filter(meeting_id=event.meeting_id) if event.meeting_id else Event.objects.none()
-        ctx["print_books"]=[(e,list(e.reportbook_set.defer("payload").order_by("-version")))
-                            for e in scope.order_by("pk") if e.reportbook_set.exists()]
+        from .meetings import book_projects
+        ctx["print_books"]=book_projects(scope)
     if page=="certificates" and selection:
         from .certificates import context
         ctx.update(context(request,selection))
@@ -70,14 +85,16 @@ def workspace_context(request,page,selection,starts,active):
         preferred=next((item for item in available if item["key"]==f"results:{selection.pk}"),None)
         if not preferred:
             preferred=next((item for item in available if item["round"].pk==selection.pk),None)
-        if not preferred:
+        if not preferred and page!="start-orders":
             preferred=next((item for item in available if item["round"].group==selection.group),None)
-        if not preferred and available: preferred=available[0]
         history=(book for book in selection.event.reportbook_set.defer("payload").order_by("-version")
                  if any(doc["kind"] in kinds for doc in book.manifest.get("documents",[])))
         from itertools import islice
         ctx.update(report_catalog=items,report_label=label,report_default=preferred["key"] if preferred else "",
                    report_history=list(islice(history,30)))
+    if selection and (page=="rank" or page=="desk" and selection.phase=="完赛"):
+        from .ranking import needs_publication
+        ctx["pending_publication"]=needs_publication(selection,[a for a in starts if a.status!="已公布"])
     if page=="desk" and selection:
         ctx["round_is_live"]=not selection.event.meeting_id or selection.event.meeting.live_round==selection.pk
         inspect=request.GET.get("inspect")
@@ -90,13 +107,18 @@ def workspace_context(request,page,selection,starts,active):
         ctx["score_headers"]=[field[0] for field in headers]
         saved={c.seat:c for c in target.scorecard_set.all()} if target else {}
         ctx["desk_received"]=len(saved)
+        exception=target and target.status=="已公布" and target.outcome in ("DNS","DNF","DSQ","退赛")
+        if exception:
+            ctx["published_exception"]=target.outcome
+            if len(saved)==selection.seats:
+                ctx["controls"].append(("正常完赛","恢复正常完赛"))
         ctx["score_rows"]=[]
         for n in range(1,selection.seats+1):
             scale=seat_fields(selection,n)
             receipt=saved.get(n)
             cells=[dict(label=field[0],limit=field[1],step=field[2],applies=field in scale,
                         value=receipt.values[scale.index(field)] if receipt and field in scale else None) for field in headers]
-            editable=bool(target and not selection.paused and (receipt and target.status in ("收分中","已确认","已公布") or target.status=="收分中" and selection.phase=="开始"))
+            editable=bool(target and not exception and not selection.paused and (receipt and target.status in ("收分中","已确认","已公布") or target.status=="收分中" and selection.phase=="开始"))
             ctx["score_rows"].append(dict(seat=n,cells=cells,total=sum(map(Decimal,receipt.values)) if receipt else None,
                                           receipt=receipt,editable=editable))
         ctx["score_groups"]=[dict(label="",headers=ctx["score_headers"],rows=ctx["score_rows"])]
@@ -104,7 +126,7 @@ def workspace_context(request,page,selection,starts,active):
             ctx["score_groups"]=[dict(label=label,headers=[field[0] for field in fields],
                 rows=[dict(row,cells=[cell for cell in row["cells"] if cell["applies"]]) for row in ctx["score_rows"] if (row["seat"]>selection.seats-3)==sync])
                 for label,fields,sync in (("动作分",ACTION_FIELDS,False),("同步分",SYNC_FIELDS,True))]
-        ctx["next_up"]=Attempt.objects.filter(round=selection,status="就绪").order_by("jump","sequence").first()
+        ctx["next_up"]=Attempt.objects.filter(round=selection,status__in=("就绪","成绩待定")).order_by("jump","sequence").first()
     if page=="library" or not selection:
         search=request.GET.get("q","").strip()
         archive_filter=request.GET.get("state","")
@@ -117,12 +139,13 @@ def workspace_context(request,page,selection,starts,active):
             try: candidates=candidates.filter(Q(date__lte=date,end_date__gte=date)|Q(date=date,end_date__isnull=True))
             except ValidationError: candidates=candidates.none()
         from .models import Meeting
-        events=list(candidates.filter(Q(title__icontains=search)|Q(venue__icontains=search)|Q(season__icontains=search)|Q(meeting__title__icontains=search)).order_by("-date","pk").prefetch_related("round_set"))
+        events=list(candidates.filter(Q(title__icontains=search)|Q(venue__icontains=search)|Q(season__icontains=search)|Q(meeting__title__icontains=search)).order_by("-date","pk").select_related("meeting").prefetch_related("round_set"))
         grouped={}
         first_rounds={}
         for event in events:
             stages=list(event.round_set.all())
-            event.entry_round=min(stages,key=lambda r:r.pk) if stages else None
+            live=event.meeting.live_round if event.meeting_id else None
+            event.entry_round=min(stages,key=lambda r:(r.pk!=live,r.pk),default=None)
             event.kind_label={"AE":"个人","AET":"混合团体","AES":"双人同步"}.get(event.kind,"")
             if event.meeting_id:
                 grouped.setdefault(event.meeting_id,[]).append(event)

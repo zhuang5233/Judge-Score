@@ -106,7 +106,8 @@ def schedule_conflict(fs,moves):
         replaced=(row.get("DELETE") or old["discipline"]!=row["discipline"]
                   or not moving and old["group"]!=row["group"]
                   or old["name"][:2]!=row["name"][:2] and old["name"].startswith(("预赛","决赛")))
-        if not moving and not replaced and old["jumps"]==row["jumps"]: continue
+        # A validated age correction keeps the round, its starts and its published snapshots.
+        if not replaced and old["jumps"]==row["jumps"]: continue
         stage=Round.objects.select_for_update().get(pk=rf.instance.pk)
         label=f'{stage.group} · {stage.name}'
         limit=0 if replaced else row["jumps"]
@@ -116,7 +117,7 @@ def schedule_conflict(fs,moves):
             return f"{label} 已有出场记录，无法移除对应轮次或跳次。"
         if (stage.phase!="准备" or stage.bulletin_set.exists() or stage.startlist_set.exists()
                 or stage.promotions.exists() or stage.qualifications.exists() or stage.result_overrides):
-            return f"{label} 已开赛或已编排发布，请保留原组别、轮次和跳数。"
+            return f"{label} 已开赛或已编排发布，请保留原轮次和跳数。"
     return ""
 
 def extend_starts(fs):
@@ -137,6 +138,8 @@ def extend_starts(fs):
 def setup(request,pk=None,draft=None):
     if not request.user.is_superuser: return HttpResponseForbidden()
     event=get_object_or_404(Event.objects.select_for_update(),pk=pk) if pk else Event()
+    if event.archived and request.method=="POST":
+        return HttpResponse("这场比赛已归档，修改未保存。请在赛事库中选择「管理 → 取消归档」，再重新打开比赛设置。",status=409)
 
     saved=get_object_or_404(EventDraft.objects.select_for_update(),pk=draft) if draft else None
     data=request.POST if request.method=="POST" else (saved.fields if saved else None)

@@ -29,7 +29,16 @@ def validate(payload):
     if not isinstance(payload["rounds"],list) or len(payload["rounds"])>200:raise ValueError("轮次数量无效")
     ids=[]
     for stage in payload["rounds"]:
-        exact_keys(stage,STAGE)
+        if "starts" in stage:
+            exact_keys(stage,STAGE | {"starts","overall","qualified"})
+            for key,names in (("starts",IDENTITY | {"team","member"}),("overall",RANK),("qualified",RANK)):
+                if not isinstance(stage[key],list) or len(stage[key])>10000:
+                    raise ValueError("转播数据无效")
+                for row in stage[key]:
+                    exact_keys(row,names)
+                    scalar_fields(row)
+        else:
+            exact_keys(stage,STAGE)
         for key in ("event","group","name"):
             if not isinstance(stage[key],str) or len(stage[key])>500:raise ValueError("比赛信息无效")
         if type(stage["paused"]) is not bool:raise ValueError("暂停状态无效")

@@ -1,3 +1,4 @@
+from io import BytesIO
 import json
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.serializers.json import DjangoJSONEncoder
@@ -8,7 +9,7 @@ from django.views.decorators.http import require_POST
 from . import meeting_staff
 from .models import Meeting, Event, VenueMeasure, ReportBook
 from .setup import EventForm
-from .workspace import NAV
+from .workspace import NAV,meeting_round
 from .printing import print_events
 from .course_forms import CourseForm,Kickers,kicker_initial
 
@@ -86,7 +87,7 @@ def meeting(request,pk=None):
                 return redirect(f"/meet/{m.pk}/"+(f"?tab={tab}" if tab in ("staff","course") else ""))
     from .directory import TABS
     tab=request.GET.get("tab","info")
-    return render(request,"competition/meeting.html",dict(m=m,tab=tab,meeting_tabs=TABS,form=form,course_form=course_form,kickers=kickers,staff=staff,kinds=KINDS,modes=FORMATS,templates=Event.objects.exclude(kind="").order_by("-date"),nav=NAV,page="library"))
+    return render(request,"competition/meeting.html",dict(m=m,selection=meeting_round(m),tab=tab,meeting_tabs=TABS,form=form,course_form=course_form,kickers=kickers,staff=staff,kinds=KINDS,modes=FORMATS,templates=Event.objects.exclude(kind="").order_by("-date"),nav=NAV,page="library"))
 
 @staff_member_required
 @require_POST
@@ -95,18 +96,56 @@ def switch(request,pk):
     from .run_state import control
     return control(request,pk)
 
+def book_projects(scope):
+    from .report_center import catalog
+    projects=[]
+    for event in scope.filter(archived=False).order_by("pk"):
+        items=[]
+        for discipline in event.round_set.values_list("discipline",flat=True).order_by("discipline").distinct():
+            selection=event.round_set.filter(discipline=discipline).first()
+            for item in catalog(selection,include_starts=False):
+                if not item["available"]:continue
+                stage=item["round"]
+                latest=stage.bulletin_set.order_by("-version").first()
+                if latest.content["complete"] and not stage.attempt_set.exclude(status="已公布").exists():
+                    items.append(item)
+        projects.append((event,items))
+    return projects
+
+
 @staff_member_required
 def combined(request,pk):
     scope=print_events(request.user)
     from pypdf import PdfWriter
-    from io import BytesIO
     m=get_object_or_404(Meeting,pk=pk,pk__in=scope.values("meeting_id"))
+    if "project" in request.GET:
+        from .report_center import document,render_document
+        ids=request.GET.getlist("project")
+        if not ids or any(not v.isascii() or not v.isdecimal() or len(v)>18 for v in ids):
+            return HttpResponse("比赛项目无效",status=400)
+        projects=book_projects(scope.filter(meeting=m,pk__in=ids))
+        if len(projects)!=len(ids) or any(not items for _,items in projects):
+            return HttpResponse("所选比赛没有可汇编的完整成绩，请刷新后重选",status=400)
+        writer=PdfWriter()
+        for event,items in projects:
+            parent=writer.add_outline_item(event.title,len(writer.pages))
+            for item in items:
+                context=document(item["round"],item["kind"])
+                if not context["complete"]:
+                    return HttpResponse("成绩已更新，请刷新后重选",status=409)
+                writer.add_outline_item(item["label"],len(writer.pages),parent=parent)
+                writer.append(BytesIO(render_document(context)),import_outline=False)
+        return combined_pdf(writer,m)
     ids=[value for value in request.GET.getlist("edition") if value]
     if any(not value.isdecimal() for value in ids):return HttpResponse("成绩册版号无效",status=400)
     books=list(ReportBook.objects.filter(event__in=scope,event__meeting=m,pk__in=ids).select_related("event").order_by("event_id"))
     if not books or len(ids)!=len(books) or len({b.event_id for b in books})!=len(books): return HttpResponse("每场选择一个已发布版本",status=400)
     writer=PdfWriter()
     for b in books:writer.append(BytesIO(bytes(b.payload)),outline_item=f"{b.event.title} v{b.version}")
+    return combined_pdf(writer,m)
+
+
+def combined_pdf(writer,m):
     output=BytesIO();writer.write(output);output.seek(0)
     response=FileResponse(output,content_type="application/pdf",filename=f"{m.title}-成绩册.pdf")
     response["Cache-Control"]="no-store, private"

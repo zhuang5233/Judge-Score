@@ -33,10 +33,13 @@ def freeze(attempt, issuer, withdrawn=False):
               group=r.group,phase=r.name,discipline=r.discipline,basis=r.basis,
               rows=sorted(rows.values(),key=lambda x:(x["jump"],x["sequence"])))
     from .teams import roster_for
-    roster=roster_for(r) if r.domestic_roster else None
+    roster=roster_for(r) if r.domestic_roster or r.discipline=="AET" else None
     teams={x["team"] if r.discipline=="AET" else x["bib"] for x in data["rows"]}
     data["members"]=[m for m in roster.members if m["team"] in teams] if roster else []
     data["members"]=[{k:v for k,v in m.items() if k!="athlete"} for m in data["members"]]
+    names={m["team"]:m["team_name"] for m in data["members"] if m.get("team_name")}
+    for row in data["rows"]:
+        if row["team"] in names:row["unit"]=names[row["team"]]
     from .assignments import report_staff
     data["officials"]=report_staff(r)
     data["course"]=[{k:str(v) if v is not None else "" for k,v in row.items()} for row in r.event.venuemeasure_set.values("section","length","height","slope")]
@@ -189,7 +192,8 @@ def bulletin(request,pk,fmt):
             mime="text/html; charset=utf-8"
         else:
             from weasyprint import HTML
-            payload=HTML(string=html).write_pdf()
+            from .pdf_fonts import embed_cid_fonts
+            payload=HTML(string=html).write_pdf(finisher=embed_cid_fonts)
             mime="application/pdf"
     elif fmt=="xlsx":
         from openpyxl import Workbook

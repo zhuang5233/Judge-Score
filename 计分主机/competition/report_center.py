@@ -56,26 +56,53 @@ def difficulty(value):
     return text[:-1] if text and text.endswith('0') else text
 
 
-def catalog(selection):
+def print_group(r):
+    """Only complete legacy individual labels when the title and the entire roster agree."""
+    if r.discipline!='AE' or r.group not in ('男子','女子') or not r.event.meeting_id:
+        return r.group
+    event=r.event
+    ages=set(re.findall(r'(?<![A-Za-z0-9])U[0-9]+(?![A-Za-z0-9])',event.title))
+    if len(ages)!=1:return r.group
+    age=ages.pop()
+    meeting=event.meeting
+    if age not in (meeting.age_groups or []) or not meeting.athletes:return r.group
+    label=r.group+age
+    if event.round_set.filter(discipline='AE',group=label).exists():return r.group
+    # A previously assigned group may have been deliberately cleared by the administrator.
+    if event.ruleedition_set.filter(rules__contains=[{'discipline':'AE','group':label}]).exists():return r.group
+    entries=event.registration_set.filter(discipline='AE',group=r.group,removed=False).values_list('pool_key','code')
+    keys=[key or code for key,code in entries]
+    if keys and all(k in meeting.athletes and meeting.athletes[k]['age']==age for k in keys):
+        return label
+    return r.group
+
+
+def catalog(selection, *, include_starts=True):
     rows=[]
     rounds=list(selection.event.round_set.filter(discipline=selection.discipline).order_by('group','pk'))
     for group in dict.fromkeys(r.group for r in rounds):
         stages=[r for r in rounds if r.group==group]
+        label=print_group(stages[0])
         terminal=next((r for r in reversed(stages) if not r.quota and not r.all_advance),None)
         if terminal:
             b=terminal.bulletin_set.order_by('-version').first()
-            rows.append(dict(key=f'overall:{terminal.pk}',kind='overall',label=group+' · 总成绩',round=terminal,available=bool(b and b.content.get('overall')),reason='本组尚未形成总成绩'))
+            rows.append(dict(key=f'overall:{terminal.pk}',kind='overall',label=label+' · 总成绩',round=terminal,available=bool(b and b.content.get('overall')),reason='本组尚未形成总成绩'))
         ordered=sorted(stages,key=lambda r:('预' in r.name or 'qual' in r.name.lower(),r.pk))
         for r in ordered:
             b=r.bulletin_set.order_by('-version').first()
-            rows.append(dict(key=f'results:{r.pk}',kind='results',label=group+' · '+r.name,round=r,available=bool(b),reason='尚无已公布成绩'))
+            rows.append(dict(key=f'results:{r.pk}',kind='results',label=label+' · '+r.name,round=r,available=bool(b),reason='尚无已公布成绩'))
+        if not include_starts:continue
         for r in stages:
-            rows.append(dict(key=f'start:{r.pk}',kind='start',label=group+' · '+r.name,round=r,available=start_attempts(r).exists(),reason='本轮尚未编排出场'))
+            rows.append(dict(key=f'start:{r.pk}',kind='start',label=label+' · '+r.name,round=r,available=start_attempts(r).exists(),reason='尚未抽签或生成晋级顺序'))
     for index,item in enumerate(rows,1):item['order']=index
     return rows
 
 
 def start_attempts(r):
+    # Advancement also assigns an official order, including its own random draw.
+    if not (r.startlist_set.filter(content__has_key='draw').exists() or r.qualifications.exists()
+            or Advancement.objects.filter(source=r).exists()):
+        return Attempt.objects.none()
     return Attempt.objects.filter(round=r).exclude(status='取消编排').order_by('jump','sequence')
 
 
@@ -108,6 +135,8 @@ def numbered_round(number):
 
 
 def start_table(r):
+    from .teams import display_teams
+    names=display_teams(r)
     current=list(start_attempts(r))
     lineups=[(stage,list(start_attempts(stage))) for stage in reversed(list(cumulative_predecessors(r)))] if current else []
     lineups.append((r,current))
@@ -116,7 +145,7 @@ def start_table(r):
     registered={a.bib:a.registration_id for _,lineup in lineups for a in lineup if a.registration_id}
     for stage,lineup in lineups:
         for a in lineup:
-            row=dict(jump=a.jump,sequence=a.sequence,bib=a.bib,name=a.name,unit=a.unit,team=a.team,code=a.code,
+            row=dict(jump=a.jump,sequence=a.sequence,bib=a.bib,name=a.name,unit=names.get(a.team,a.unit),team=a.team,code=a.code,
                      ramp=' / '.join(filter(None,(a.ramp,a.right_ramp))),
                      dd_text=difficulty(a.dd) if a.dd is not None else '待申报',round_label=round_label(stage,a.jump))
             rows.append(row)
@@ -165,7 +194,7 @@ def roster_rows(r):
 def roster_catalog(selection,kind):
     stages=list(selection.event.round_set.filter(discipline=selection.discipline).order_by('group','pk'))
     groups={stage.group:stage for stage in reversed(stages)}
-    return [dict(key=f'{kind}:{stage.pk}',kind=kind,label=group,round=stage,
+    return [dict(key=f'{kind}:{stage.pk}',kind=kind,label=print_group(stage),round=stage,
                  available=bool(roster_rows(stage)),reason='本组尚无运动员',order=index)
             for index,(group,stage) in enumerate(sorted(groups.items()),1)]
 
@@ -186,7 +215,7 @@ def group_identity(rows,attempts,data):
     person=identity(rows[0],attempts)
     if data['discipline']=='AET':
         person['bib']=rows[0]['team']
-        owners={m['owner'] for m in data.get('members',[]) if m['team']==rows[0]['team']}
+        owners={m.get('team_name') or m['owner'] for m in data.get('members',[]) if m['team']==rows[0]['team']}
         if len(owners)>1 or '' in owners:raise ValueError('混团报队单位缺失或不一致')
         if owners:person['unit']=next(iter(owners))
     return person
@@ -235,9 +264,13 @@ def document(r,kind):
     event=r.event
     stamp=timezone.localtime()
     event_title=event.meeting.title if event.meeting_id else event.title
+    competition_title=event.title if event.title.strip()!=event_title.strip() else ''
     venue=" · ".join(dict.fromkeys(x for x in (event.city,event.venue) if x))
     header_margin=112+23*ceil(len(event_title)/31)+12*max(0,ceil(len(venue)/54)-1)
-    context=dict(kind=kind,title=KINDS[kind],event=event_title,venue=venue,header_margin=header_margin,date=event.date_range,group=r.group,phase=r.name,discipline=r.discipline,start_time=timezone.localtime(r.start_time).strftime('%H:%M') if r.start_time else '',created=stamp.strftime('%Y-%m-%d %H:%M'),groups=[],starts=[],complete=False,source={},**metadata(r))
+    if competition_title:
+        header_margin+=4+18*ceil(len(competition_title)/37)
+    context=dict(kind=kind,title=KINDS[kind],event=event_title,venue=venue,header_margin=header_margin,date=event.date_range,group=print_group(r),phase=r.name,discipline=r.discipline,start_time=timezone.localtime(r.start_time).strftime('%H:%M') if r.start_time else '',created=stamp.strftime('%Y-%m-%d %H:%M'),groups=[],starts=[],complete=False,source={},**metadata(r))
+    context['competition_title']=competition_title
     if kind in ('confirm','bib'):
         rows=roster_rows(r)
         if not rows: raise ValueError('本组尚无运动员')
@@ -247,7 +280,7 @@ def document(r,kind):
                        roster_groups=[dict(unit=unit,rows=people) for unit,people in by_unit.items()])
         return context
     if kind=='start':
-        if not start_attempts(r).exists(): raise ValueError('本轮尚未编排出场')
+        if not start_attempts(r).exists(): raise ValueError('尚未抽签或生成晋级顺序')
         table=start_table(r)
         starts=table['starts']
         context.update(complete=True,source=dict(type='start',round=r.pk),**table,
@@ -267,20 +300,36 @@ def document(r,kind):
             for link in Advancement.objects.filter(target=target).select_related('source','bulletin'):
                 if link.source_id not in visited:
                     sources[link.source.name]=link.bulletin;pending.append(link.source);visited.add(link.source_id)
+        # Only carry-forward rounds contribute earlier results to the placing stage.
+        attempts={a.pk:a for a in Attempt.objects.filter(round_id__in=visited).select_related('registration')}
+        by_stage=defaultdict(list)
+        key='team' if r.discipline=='AET' else 'bib'
+        for phase,stage in sources.items():
+            for raw in sorted(stage.content['rows'],key=lambda row:(row['jump'],row['sequence'])):
+                by_stage[phase,raw[key]].append(raw)
+        context['multi_round']=False
         for phase in dict.fromkeys(row['phase'] for row in data['overall']):
-            stage=sources[phase];stage_data=stage.content
-            stage_attempts={a.pk:a for a in Attempt.objects.filter(round=stage.round).select_related('registration')}
+            stage=sources[phase]
+            stages=previous_report_bulletins(stage.round)+[(stage.round,stage)]
             entries=[]
-            ties=tie_values(stage_data['standings'])
+            ties=tie_values(stage.content['standings'])
             for ranked in (x for x in data['overall'] if x['phase']==phase):
-                rows=[x for x in stage_data['rows'] if (x['team'] if r.discipline=='AET' else x['bib'])==ranked['bib']]
+                bib=ranked['bib']
+                rows=by_stage[phase,bib]
                 if not rows:raise ValueError('总成绩缺少对应阶段的成绩明细')
-                selected=effective_rows(rows,stage.round)
-                chosen=[{**jump(x,stage_data),'year':identity(x,stage_attempts)['year']} for x in selected]
-                person=group_identity(selected,stage_attempts,stage_data)
-                normal=next((row for row in chosen if not row['exception']),None)
-                if normal:normal['show_total']=True
-                entries.append(dict(rank=ranked['rank'],identity=person,jumps=chosen,score=number(ranked['score'],2),exception=chosen[0]['exception'],tie=ties.get(ranked['bib'],'' )))
+                person=group_identity(rows,attempts,stage.content)
+                jumps=[]
+                for phase_round,edition in stages:
+                    phase_rows=by_stage[phase_round.name,bib]
+                    if not phase_rows:raise ValueError('总成绩缺少累计轮次成绩')
+                    for raw in effective_rows(phase_rows,phase_round):
+                        detail=jump(raw,edition.content)
+                        detail.update(year=identity(raw,attempts)['year'],round_label=round_label(phase_round,raw['jump']))
+                        jumps.append(detail)
+                if len({row['round_label'] for row in jumps})>1:
+                    context['multi_round']=True
+                entries.append(dict(rank=ranked['rank'],identity=person,jumps=jumps,
+                    score=number(ranked['score'],2),exception=jumps[-1]['exception'],tie=ties.get(bib,'')))
             context['groups'].append(dict(label=phase,entries=entries))
         context['source']['stages']=[[v.pk,v.version] for v in sources.values()]
     else:
@@ -355,7 +404,8 @@ def render_document(context,fmt='pdf'):
     html=render_to_string('competition/report_document.html',context)
     if fmt=='html':return html
     from weasyprint import HTML
-    return HTML(string=html).write_pdf()
+    from .pdf_fonts import embed_cid_fonts
+    return HTML(string=html).write_pdf(finisher=embed_cid_fonts)
 
 
 def file_response(payload,name):
@@ -402,7 +452,8 @@ def output(request,pk):
             # Rendering time is shown in the footer, but excluded from the document identity.
             canonical=[{k:v for k,v in c.items() if k!='created'} for c in contexts]
             markup=''.join(render_document({**c,'created':''},fmt='html') for c in contexts)
-            digest=sha256((json.dumps(canonical,default=str,sort_keys=True,ensure_ascii=False)+markup).encode()).hexdigest()
+            # Do not reuse archived PDFs with the old OpenType wrapper.
+            digest=sha256(b"cid-cff-v1\0"+(json.dumps(canonical,default=str,sort_keys=True,ensure_ascii=False)+markup).encode()).hexdigest()
             old=ReportBook.objects.filter(event=event,manifest__fingerprint=digest).order_by('-version').first() if publish else None
             if old:
                 book=old;payload=bytes(old.payload)

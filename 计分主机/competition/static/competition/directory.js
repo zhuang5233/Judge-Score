@@ -47,15 +47,17 @@
     function open(team){
       form.reset();
       form.elements.team.value=team.number;
-      form.elements.number.value=team.number;
+      form.elements.number.value=team.pending?'':team.number;
+      form.elements.number.placeholder=team.pending?'待编号码布':'抽签后生成';
       form.elements.owner.value=team.owner;
+      if(form.elements.team_name) form.elements.team_name.value=team.team_name;
       for(const field of all('[data-slot]')){
         for(const option of field.options) option.disabled=option.dataset.used==='1'&&!Object.values(team.slots).includes(option.value);
         if(team.slots[field.name]) field.value=team.slots[field.name];
       }
       dialog.showModal();
     }
-    one('#newTeam').onclick=()=>open({number:'',owner:'',slots:{}});
+    one('#newTeam').onclick=()=>open({number:'',owner:'',team_name:'',slots:{}});
     for(const btn of all('[data-edit-team]')) btn.onclick=()=>open(teams[btn.dataset.editTeam]);
   }
   if(!one('#filters'))return;

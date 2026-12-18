@@ -1,7 +1,7 @@
 from collections import defaultdict
 from decimal import Decimal
 from django.contrib.admin.views.decorators import staff_member_required
-from django.http import HttpResponseBadRequest,HttpResponseForbidden
+from django.http import HttpResponse,HttpResponseBadRequest,HttpResponseForbidden
 from django.shortcuts import redirect,get_object_or_404
 from django.db import transaction
 from django.core.exceptions import ValidationError
@@ -16,6 +16,7 @@ def ranking(rows,r,previous=None):
         if not key: raise ValueError("缺少队号，须先核对编排")
         groups[key][row["jump"]].append(row)
     results=[]
+    final_dnfs=set()
     for bib,jumps in groups.items():
         scores=[]
         measures=[]
@@ -42,6 +43,10 @@ def ranking(rows,r,previous=None):
         score=(sum(scores) if r.aggregation=="sum" else max(scores)) if scores else None
         if r.carry_score:
             score=score+Decimal(previous[bib]) if score is not None and bib in previous else None
+        if score is None and r.name.startswith("决赛"):
+            outcomes={x["outcome"] for group in jumps.values() for x in group if x["score"]==""}
+            if outcomes=={"DNF"} and (r.discipline!="AET" or all(len(group)==3 for group in jumps.values())):
+                final_dnfs.add(bib)
         tie=()
         if measures:
             tie=max(measures)[1] if r.aggregation=="best" else tuple(map(sum,zip(*(parts for _,parts in measures))))
@@ -54,14 +59,22 @@ def ranking(rows,r,previous=None):
     for row in results:
         override=r.result_overrides.get(row["bib"],{})
         row["formula_score"],row["formula_rank"]=row["score"],row["rank"]
-        if "score" in override: row["score"]=Decimal(override["score"])
+        if row["formula_score"] is not None and "score" in override: row["score"]=Decimal(override["score"])
     if any("score" in item for item in r.result_overrides.values()):
         results.sort(key=lambda x:(x["score"] is None,-(x["score"] or 0),tuple(-v for v in x["tie"]),x["bib"]))
         for i,row in enumerate(results):
             row["rank"]=None if row["score"] is None else (results[i-1]["rank"] if i and (row["score"],row["tie"])==(results[i-1]["score"],results[i-1]["tie"]) else i+1)
     for row in results:
         override=r.result_overrides.get(row["bib"],{})
-        if "rank" in override:row["rank"]=override["rank"]
+        if row["formula_score"] is not None and "rank" in override:row["rank"]=override["rank"]
+    if final_dnfs:
+        # A DNF occupies a placing, but never supplies a numeric score or a qualifier.
+        scored=[row["rank"] for row in results if row["score"] is not None]
+        last=max(len(scored),max(scored,default=0))+1
+        for row in results:
+            if row["bib"] in final_dnfs:
+                row["formula_rank"]=len(scored)+1
+                row["rank"]=last
     results.sort(key=lambda x:(x["rank"] is None,x["rank"] or 0))
     return results
 
@@ -70,7 +83,7 @@ def unit_key(entry,discipline):
 
 
 def eligible_for_advance(standings,source):
-    eligible=[v.copy() for v in standings if v["rank"]]
+    eligible=[v.copy() for v in standings if v["rank"] and v["score"] not in (None,"")]
     taken=set()
     if source.next_phase:
         earlier=Advancement.objects.filter(target__event_id=source.event_id,target__discipline=source.discipline,
@@ -146,6 +159,17 @@ def check_qualification_sources(target):
             raise ValueError(f"请先完成{source.name}的晋级编排")
 
 
+def needs_publication(source,pending):
+    if not pending:
+        return False
+    if source.phase!="完赛" or any(a.status!="已确认" or not a.outcome for a in pending):
+        return True
+    # Legacy corrections keep the original outcome and published row until advancement.
+    snapshot=source.bulletin_set.order_by("-version").first()
+    published={row["id"] for row in snapshot.content["rows"]} if snapshot else set()
+    return any(a.pk not in published for a in pending)
+
+
 @staff_member_required
 @require_POST
 def advance(request,pk):
@@ -159,15 +183,19 @@ def advance(request,pk):
             target=next((r for r in rounds if r.pk==target_id),None)
             if not target or source.pk==target.pk or not (source.quota or source.all_advance):
                 raise ValueError("晋级来源、目标或赛事状态无效")
+            if source.event.archived:
+                return HttpResponse("请先在赛事库取消归档",status=409)
+            if "version" in request.POST:
+                latest=source.bulletin_set.order_by("-version").values_list("version",flat=True).first()
+                if request.POST["version"]!=str(latest):
+                    return HttpResponse("成绩公告已更新，请刷新核对后再晋级",status=409)
             if source.next_phase and source.next_phase!=target.name: raise ValueError("目标与建赛时登记的晋级路线不符")
             check_qualification_sources(source)
             entries=list(Attempt.objects.filter(round=source).select_related("registration").order_by("jump","sequence"))
             if not entries: raise ValueError("本轮尚无出场结果")
             pending=[a for a in entries if a.status!="已公布"]
             if pending:
-                snapshot=Bulletin.objects.filter(round=source).order_by("-version").first()
-                published={row["id"] for row in snapshot.content["rows"]} if snapshot else set()
-                if source.phase!="完赛" or any(a.status!="已确认" or not a.outcome or a.pk not in published for a in pending):
+                if needs_publication(source,pending):
                     raise ValueError("须先公布本轮全部出场结果，请在主控结束本轮或处理未完成的出场")
                 from .run_state import publish_current
                 for a in pending: publish_current(a,request.user)
@@ -237,6 +265,8 @@ def correct_standings(request,pk):
     from .rules import number
     from .reports import freeze
     r=get_object_or_404(Round.objects.select_for_update(),pk=pk)
+    if r.event.archived:
+        return HttpResponse("请先在赛事库取消归档",status=409)
     edition=r.bulletin_set.order_by("-version").first()
     if not edition or str(edition.version)!=request.POST.get("version"):return HttpResponseBadRequest("成绩版本已变更，请刷新")
     key=request.POST.get("bib","")
@@ -256,6 +286,10 @@ def correct_standings(request,pk):
                 if not 1<=rank<=len(edition.content["standings"]):raise ValueError("名次超出参赛范围")
                 new["rank"]=rank
             if not new:raise ValueError("请填写改定的总分或名次")
+            row=next((s for s in edition.content["standings"] if s["bib"]==key),None)
+            if not row or row.get("formula_score",row["score"]) in ("",None):
+                raise ValueError("该选手尚无有效成绩，请先在控制台核对比赛状态")
+            new=old|new
     except ValueError as exc:return HttpResponseBadRequest(str(exc))
     if new:r.result_overrides[key]=new
     else:r.result_overrides.pop(key,None)

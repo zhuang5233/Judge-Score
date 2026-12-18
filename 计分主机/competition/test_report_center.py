@@ -19,7 +19,77 @@ class ReportCenterTests(TestCase):
         values=[['1.8','4.1','2.7'],['1.8','4.1','2.7'],['2.0','4.0','2.7'],['1.9','4.1','2.8'],['2.0','4.2','2.8']]
         for n,parts in enumerate(values,1): Scorecard.objects.create(attempt=self.a,seat=n,values=parts,operator=self.host)
         self.b=freeze(self.a,self.host)
+        self.round.startlist_set.create(version=1,issuer=self.host,content={"draw":{"order":[self.a.bib]}})
         self.url=f'/event/{self.event.pk}/reports/'
+
+    def test_legacy_print_uses_verified_event_age_without_changing_entries(self):
+        from .models import Meeting
+        from .report_center import document
+        m=Meeting.objects.create(title="冬季赛",age_groups=["U14","U19"],athletes={"2538222":{"age":"U14"}})
+        self.event.meeting=m
+        self.event.title="U14 规定动作比赛"
+        self.event.save()
+        self.event.round_set.update(group="男子")
+        self.event.registration_set.update(group="男子")
+        self.round.refresh_from_db()
+        for page,kind in (("reports","results"),("start-orders","start"),("athlete-confirmation","confirm"),("bib-assignment","bib")):
+            response=self.client.get("/",{"page":page,"round":self.round.pk})
+            self.assertContains(response,"男子U14")
+            self.assertEqual(document(self.round,kind)["group"],"男子U14")
+        cert=self.client.get(f"/round/{self.round.pk}/certificates/data/").json()
+        self.assertEqual(cert["variants"]["round"]["person"][0]["group"],"男子U14")
+        pdf=self.client.get(self.url,{"doc":f"results:{self.round.pk}"})
+        self.assertIn("男子U14",PdfReader(BytesIO(pdf.content)).pages[0].extract_text().replace(" ",""))
+        self.assertEqual(self.event.registration_set.get().group,"男子")
+        self.round.refresh_from_db()
+        self.assertEqual(self.round.group,"男子")
+        m.athletes["2538222"]["age"]="U19"
+        m.save()
+        self.round.refresh_from_db()
+        self.assertEqual(document(self.round,"start")["group"],"男子")
+        self.event.round_set.update(group="男子U19")
+        self.round.refresh_from_db()
+        self.assertEqual(document(self.round,"start")["group"],"男子U19")
+
+    def test_competition_name_on_each_preview_and_export_page(self):
+        from .models import Meeting
+        self.event.meeting=Meeting.objects.create(title='青少年锦标赛')
+        self.round.quota=0
+        self.round.save()
+        freeze(self.a,self.host)
+        Registration.objects.create(event=self.event,discipline='AE',group=self.round.group,
+                                    code='second',name='张三',unit='另一队')
+        docs=[f'{kind}:{self.round.pk}' for kind in ('start','results','overall','confirm','bib')]
+        for title in ('U14 规定动作比赛','U14 自选动作比赛'):
+            self.event.title=title
+            self.event.save()
+            with self.subTest(title=title):
+                preview=self.client.get(self.url,{'doc':docs})
+                exported=self.client.post(self.url,{'doc':docs,'op':'publish'},follow=True)
+                for response in (preview,exported):
+                    self.assertEqual(response.status_code,200)
+                    pages=PdfReader(BytesIO(response.content)).pages
+                    self.assertEqual(len(pages),7)
+                    for page in pages:
+                        text=page.extract_text().replace(' ','')
+                        self.assertEqual(text.count('青少年锦标赛'),1)
+                        self.assertEqual(text.count(title.replace(' ','')),1)
+
+    def test_standalone_and_matching_report_titles_appear_once(self):
+        from .models import Meeting
+        for meeting in (None,Meeting.objects.create(title=self.event.title)):
+            self.event.meeting=meeting
+            self.event.save()
+            preview=self.client.get(self.url,{'doc':f'start:{self.round.pk}'})
+            text=PdfReader(BytesIO(preview.content)).pages[0].extract_text()
+            self.assertEqual(text.count(self.event.title),1)
+
+    def test_empty_group_never_previews_another_groups_results(self):
+        r=Round.objects.create(event=self.event,discipline="AE",group="女子U14",name="决赛",quota=0,basis="规程")
+        response=self.client.get("/",{"page":"reports","round":r.pk})
+        self.assertEqual(response.context["report_default"],"")
+        cert=self.client.get("/",{"page":"certificates","round":r.pk})
+        self.assertIsNone(cert.context["certificate"]["data"])
 
     def test_catalog_has_only_three_kinds_and_keeps_rounds_separate(self):
         from .report_center import catalog
@@ -82,6 +152,11 @@ class ReportCenterTests(TestCase):
             first=self.client.post(self.url,data)
             self.assertEqual(first.status_code,302)
             original=self.client.get(first.url).content
+            pdf=PdfReader(BytesIO(original))
+            for ref in pdf.pages[0]['/Resources']['/Font'].values():
+                font=ref.get_object()['/DescendantFonts'][0].get_object()
+                if font['/Subtype']=='/CIDFontType0':
+                    self.assertEqual(font['/FontDescriptor']['/FontFile3']['/Subtype'],'/CIDFontType0C')
             self.assertEqual(self.client.post(self.url,data).url,first.url)
             self.event.venue='新场地';self.event.save()
             later=self.client.post(self.url,data)
@@ -96,11 +171,55 @@ class ReportCenterTests(TestCase):
     def test_report_page_is_a_three_type_catalog_and_pdf_preview(self):
         response=self.client.get(f'/?page=reports&round={self.round.pk}')
         self.assertContains(response,'id="reportPreview"')
+        self.assertContains(response,'导出 PDF',count=1)
+        self.assertNotContains(response,'下载文件')
         self.assertContains(response,'class="reportCatalog"')
         self.assertNotContains(response,'整场成绩册')
         self.assertNotContains(response,'已发布分轮成绩')
         self.assertNotContains(response,'附纸面签字栏')
         self.assertContains(response,'data-report="results:'+str(self.round.pk)+'"')
+
+    def test_dnf_is_last_in_its_own_final_before_earlier_eliminations(self):
+        from .models import Advancement
+        first=self.round
+        first.name="决赛第1轮"
+        first.quota=2
+        first.next_phase="决赛第2轮"
+        first.save()
+        self.final.name=first.next_phase
+        self.final.save()
+        def publish(stage,sequence,bib,score):
+            a=Attempt.objects.create(round=stage,sequence=sequence,bib=bib,name=bib,unit="甲",code="bFF",
+                                     dd="3.15",ramp="1",status="已公布",outcome="DNF" if score is None else "已确认",score=score)
+            return freeze(a,self.host)
+        publish(first,2,"22","100.00")
+        publish(first,3,"23","80.00")
+        b=publish(first,4,"24",None)
+        self.assertEqual(b.content["standings"][-1]["rank"],4)
+        Advancement.objects.create(source=first,target=self.final,bulletin=b,units=["21","22"],operator=self.host,basis="测试")
+        publish(self.final,1,"22",None)
+        b=publish(self.final,2,"21","99.00")
+        self.assertEqual([(row["bib"],row["rank"]) for row in b.content["overall"]],
+                         [("21",1),("22",2),("23",3),("24",4)])
+
+    def test_final_dnf_in_print_and_public_standings(self):
+        from .models import Advancement, PublicFeed
+        from .public_snapshot import build_snapshot
+        from .report_center import document,render_document
+        Advancement.objects.create(source=self.round,target=self.final,bulletin=self.b,units=['21'],operator=self.host,basis='测试')
+        a=Attempt.objects.create(round=self.final,sequence=1,bib='21',name=self.a.name,unit='CAN',code='bFF',
+                                 dd='3.15',ramp='3',status='已公布',outcome='DNF')
+        b=freeze(a,self.host)
+        self.assertEqual(b.content['overall'][0]['rank'],1)
+        for kind in ('results','overall'):
+            context=document(self.final,kind)
+            self.assertEqual(context['groups'][0]['entries'][0]['rank'],1)
+            pdf=PdfReader(BytesIO(render_document(context)))
+            self.assertIn('DNF',pdf.pages[0].extract_text())
+        stage=build_snapshot(PublicFeed(event=self.event,enabled=True),graphics=True)['rounds'][-1]
+        self.assertEqual(stage['rows'][0]['outcome'],'DNF')
+        for field in ('standings','overall'):
+            self.assertEqual((stage[field][0]['rank'],stage[field][0]['score']),(1,''))
 
     def test_total_results_keep_earlier_stage_and_use_a_separate_form(self):
         from .models import Advancement
@@ -182,8 +301,8 @@ class ReportCenterTests(TestCase):
             a=Attempt.objects.create(round=self.final,sequence=1,jump=jump_no,bib='21',name='同分选手',unit='代表队',code=code,dd=dd,ramp='1',status='已公布',outcome='已确认',score='73.50')
             for seat in range(1,6):Scorecard.objects.create(attempt=a,seat=seat,values=[air,'4',landing],operator=self.host)
         freeze(a,self.host)
-        row=document(self.final,'overall')['groups'][0]['entries'][0]['jumps'][0]
-        self.assertEqual(row['code'],'bFdF')
+        rows=document(self.final,'overall')['groups'][0]['entries'][0]['jumps']
+        self.assertEqual([row['code'] for row in rows],['bFdF'])
 
     def test_same_name_events_do_not_overwrite_files_in_the_same_folder(self):
         with TemporaryDirectory() as directory:

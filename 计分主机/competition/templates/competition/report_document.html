@@ -13,6 +13,7 @@
 .rosterUnit .unitCount{flex:none;font-size:9pt;font-weight:normal;white-space:nowrap}
 .start td.unit,.overall td.unit,.results td.unit{padding-right:6pt;line-height:1.35;overflow-wrap:anywhere}
 .sync .partLabel{padding-left:3pt}
+.overall.allRounds .athleteBlock td{padding-top:1pt;padding-bottom:1pt}.overall tbody.stageHeading{break-after:avoid}.allRounds td[rowspan]{vertical-align:middle}.allRounds .stage{text-align:center;font-size:7pt}.allRounds .athleteBlock + .athleteBlock tr:first-child td{border-top:.4pt solid #bbb}
 .multiStart .athleteBlock + .athleteBlock tr:first-child td{border-top:.5pt solid #bbb}
 .multiResult .athleteBlock + .athleteBlock .roundLine:first-child td{border-top:.5pt solid #bbb}
 .multiResult .roundLine .identity{padding-top:3pt}
@@ -43,14 +44,36 @@
 {% include "competition/parts/start_rows.html" %}
 </table>
 {% elif kind == 'overall' %}
-<table class="overall"><colgroup>
-  <col style="width:5%"><col style="width:5%">
-  {% if discipline == "AE" %}<col style="width:14%"><col style="width:21%">{% else %}<col style="width:21%"><col style="width:14%">{% endif %}
+<table class="overall{% if multi_round %} allRounds{% endif %}"><colgroup>
+  <col style="width:4%"><col style="width:4%">
+  {% if discipline == "AE" %}<col style="width:11%"><col style="width:17%">{% else %}<col style="width:17%"><col style="width:11%">{% endif %}
   <col style="width:5%">
-  {% if discipline == "AES" %}<col style="width:7.5%"><col style="width:7.5%">{% else %}<col style="width:5%"><col style="width:5%"><col style="width:5%">{% endif %}
-  <col style="width:6%"><col style="width:10%"><col style="width:7%"><col style="width:8%"><col style="width:4%">
-</colgroup><thead><tr><th>名次</th><th>号码</th>{% if discipline != "AE" %}<th class="name">单位</th>{% endif %}<th class="name">姓名</th>{% if discipline == "AE" %}<th class="name">单位</th>{% endif %}<th>出生年</th>{% if discipline == 'AES' %}<th>动作</th><th>同步</th>{% else %}<th>Air</th><th>Form</th><th>LDG</th>{% endif %}<th>Total</th><th class="jumpCode">动作代码</th><th class="num">DD</th><th class="num">成绩</th><th class="num">Tie</th></tr></thead>
-{% for group in groups %}<tbody><tr class="section"><td colspan="{% if discipline == 'AES' %}12{% else %}13{% endif %}">{{group.label}}</td></tr></tbody>{% for entry in group.entries %}<tbody class="athleteBlock">{% if discipline == 'AET' %}<tr class="teamLine"><td>{{entry.rank|default_if_none:''}}</td><td>{{entry.identity.bib}}</td><td colspan="9">{{entry.identity.unit}}</td><td class="score">{{entry.score}}</td><td>{{entry.tie}}</td></tr>{% endif %}{% for row in entry.jumps %}<tr>{% if discipline == 'AET' %}<td></td><td>{{row.bib}}</td>{% include "competition/parts/report_identity.html" with person=row discipline=discipline only %}<td>{{row.year|default_if_none:''}}</td>{% elif forloop.first %}<td class="rank" rowspan="{{entry.jumps|length}}">{{entry.rank|default_if_none:''}}</td><td class="bib" rowspan="{{entry.jumps|length}}">{{entry.identity.bib}}</td>{% include "competition/parts/report_identity.html" with person=entry.identity discipline=discipline rowspan=entry.jumps|length only %}<td class="birth" rowspan="{{entry.jumps|length}}">{{entry.identity.year|default_if_none:''}}</td>{% endif %}{% if discipline == 'AES' %}<td class="num">{{row.action}}</td><td class="num">{{row.synchronization}}</td>{% else %}{% for line in row.lines|slice:':3' %}<td class="num">{{line.effective}}</td>{% empty %}<td></td><td></td><td></td>{% endfor %}{% endif %}<td class="num">{{row.total}}</td><td class="jumpCode">{{row.code}}</td><td class="num">{{row.dd_text}}</td><td class="score">{% if discipline == 'AET' %}{{row.score}}{{row.exception}}{% else %}{% if row.exception %}<span class="exception">{{row.exception}}</span>{% endif %}{% if row.show_total %}{{entry.score}}{% endif %}{% endif %}</td><td class="num">{% if discipline != 'AET' and forloop.first %}{{entry.tie}}{% endif %}</td></tr>{% endfor %}</tbody>{% endfor %}{% endfor %}</table>
+  {% if multi_round %}<col style="width:9%">{% endif %}
+  {% if discipline == "AES" %}<col style="width:6%"><col style="width:6%">{% else %}<col style="width:4%"><col style="width:4%"><col style="width:4%">{% endif %}
+  <col style="width:5%"><col style="width:8%"><col style="width:6%">
+  {% if multi_round %}<col style="width:7%">{% endif %}
+  <col style="width:8%"><col style="width:4%">
+</colgroup><thead><tr>
+  <th>名次</th><th>号码</th>{% if discipline != "AE" %}<th class="name">单位</th>{% endif %}<th class="name">姓名</th>{% if discipline == "AE" %}<th class="name">单位</th>{% endif %}<th>出生年</th>
+  {% if multi_round %}<th>轮次</th>{% endif %}
+  {% if discipline == 'AES' %}<th>动作</th><th>同步</th>{% else %}<th>Air</th><th>Form</th><th>LDG</th>{% endif %}
+  <th>Total</th><th class="jumpCode">动作代码</th><th class="num">DD</th>
+  {% if multi_round %}<th class="num">本轮成绩</th>{% endif %}<th class="num">{% if multi_round %}总分{% else %}成绩{% endif %}</th><th class="num">Tie</th>
+</tr></thead>
+{% for group in groups %}
+<tbody class="stageHeading"><tr class="section"><td colspan="{% if discipline == 'AES' %}{% if multi_round %}14{% else %}12{% endif %}{% elif multi_round %}15{% else %}13{% endif %}">{{group.label}}</td></tr></tbody>
+{% for entry in group.entries %}<tbody class="athleteBlock">
+{% if discipline == 'AET' %}<tr class="teamLine"><td>{{entry.rank|default_if_none:''}}</td><td>{{entry.identity.bib}}</td><td colspan="{% if multi_round %}11{% else %}9{% endif %}">{{entry.identity.unit}}</td><td class="score">{{entry.score}}</td><td>{{entry.tie}}</td></tr>{% endif %}
+{% for row in entry.jumps %}<tr>
+  {% if discipline == 'AET' %}<td></td><td>{{row.bib}}</td>{% include "competition/parts/report_identity.html" with person=row discipline=discipline only %}<td>{{row.year|default_if_none:''}}</td>
+  {% elif forloop.first %}<td class="rank" rowspan="{{entry.jumps|length}}">{{entry.rank|default_if_none:''}}</td><td class="bib" rowspan="{{entry.jumps|length}}">{{entry.identity.bib}}</td>{% include "competition/parts/report_identity.html" with person=entry.identity discipline=discipline rowspan=entry.jumps|length only %}<td class="birth" rowspan="{{entry.jumps|length}}">{{entry.identity.year|default_if_none:''}}</td>{% endif %}
+  {% if multi_round %}<td class="stage">{{row.round_label}}</td>{% endif %}
+  {% if discipline == 'AES' %}<td class="num">{{row.action}}</td><td class="num">{{row.synchronization}}</td>{% else %}{% for line in row.lines|slice:':3' %}<td class="num">{{line.effective}}</td>{% empty %}<td></td><td></td><td></td>{% endfor %}{% endif %}
+  <td class="num">{{row.total}}</td><td class="jumpCode">{{row.code}}</td><td class="num">{{row.dd_text}}</td>
+  {% if multi_round %}<td class="num">{% if row.exception %}<span class="exception">{{row.exception}}</span>{% else %}{{row.score}}{% endif %}</td>{% endif %}
+  {% if discipline == 'AET' %}<td class="score">{% if not multi_round %}{{row.score}}{{row.exception}}{% endif %}</td><td></td>
+  {% elif forloop.first %}<td class="score" rowspan="{{entry.jumps|length}}">{% if not entry.score and entry.exception %}<span class="exception">{{entry.exception}}</span>{% else %}{{entry.score}}{% endif %}</td><td class="num" rowspan="{{entry.jumps|length}}">{{entry.tie}}</td>{% endif %}
+</tr>{% endfor %}</tbody>{% endfor %}{% endfor %}</table>
 {% else %}
 <table class="results{% if discipline == 'AES' %} sync{% endif %}{% if multi_round %} multiResult{% endif %}"><colgroup>
   {% if discipline == "AES" %}

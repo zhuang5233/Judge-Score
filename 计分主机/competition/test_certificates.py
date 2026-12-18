@@ -55,6 +55,10 @@ class CertificateTests(TestCase):
         self.assertEqual(response.status_code,200,response.content[:100])
         pdf=PdfReader(BytesIO(response.content))
         self.assertEqual(len(pdf.pages),2)
+        fonts=[ref.get_object()['/DescendantFonts'][0].get_object()
+               for ref in pdf.pages[0]['/Resources']['/Font'].values()]
+        self.assertIn('/CIDFontType0C',[f['/FontDescriptor']['/FontFile3']['/Subtype']
+                                       for f in fonts if f['/Subtype']=='/CIDFontType0'])
         self.assertAlmostEqual(float(pdf.pages[0].mediabox.width),841.89,places=1)
         self.assertAlmostEqual(float(pdf.pages[0].mediabox.height),595.28,places=1)
         text=''.join(p.extract_text() for p in pdf.pages)

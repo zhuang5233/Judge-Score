@@ -1,10 +1,10 @@
 from decimal import Decimal,InvalidOperation
 
-FIELDS={'name':'姓名','unit':'单位','rank':'名次','score':'成绩','time':'时间','event':'赛事','discipline':'项目','group':'组别','bib':'号码'}
+FIELDS={'name':'姓名','unit':'单位','rank':'名次','score':'成绩','time':'时间','meeting':'赛事总名称','event':'独立比赛名称','discipline':'项目','group':'组别','bib':'号码'}
 
 
 def default_layout():
-    positions=[('name',75,55,145,18,24),('unit',65,82,165,16,18),('rank',70,111,55,16,22),('score',170,111,65,16,22),('time',170,160,95,14,16),('event',40,25,215,16,18),('discipline',40,140,85,14,16),('group',135,140,125,14,16),('bib',30,55,30,14,16)]
+    positions=[('name',75,55,145,18,24),('unit',65,82,165,16,18),('rank',70,111,55,16,22),('score',170,111,65,16,22),('time',170,160,95,14,16),('event',40,25,215,16,18),('discipline',40,140,85,14,16),('group',135,140,125,14,16),('bib',30,55,30,14,16),('meeting',15,7,267,16,18)]
     return dict(width=297,height=210,offset_x=0,offset_y=0,fields=[dict(key=k,x=x,y=y,width=w,height=h,font_size=size,align='center',bold=False,enabled=i<5) for i,(k,x,y,w,h,size) in enumerate(positions)])
 
 
@@ -33,5 +33,8 @@ def validate_layout(value):
         if field['enabled']:
             if field['x']+result['offset_x']<0 or field['y']+result['offset_y']<0 or field['x']+result['offset_x']+field['width']>result['width'] or field['y']+result['offset_y']+field['height']>result['height']:raise ValueError(FIELDS[key]+'超出纸张范围')
         result['fields'].append(field)
+    if seen==set(FIELDS)-{'meeting'}:
+        result['fields'].append(next(f for f in default_layout()['fields'] if f['key']=='meeting'))
+        seen.add('meeting')
     if seen!=set(FIELDS):raise ValueError('模板字段不完整')
     return result

@@ -138,9 +138,13 @@ def state(request,pk):
                              public_url=url,entry_html=render_to_string("competition/parts/cloud_entry.html",{"public_url":url})))
 
 
+_graphics_servers=set()
+
+
 def sync_feed(pk,config,force=False):
     current=PublicFeed.objects.get(pk=pk)
-    value=snapshot(current) if current.enabled else None
+    extended=config.endpoint in _graphics_servers or bool(current.payload and any('starts' in s for s in current.payload['rounds']))
+    value=snapshot(current,extended) if current.enabled else None
     with transaction.atomic():
         feed=PublicFeed.objects.select_for_update().get(pk=pk)
         if feed.enabled and value is not None:
@@ -153,6 +157,8 @@ def sync_feed(pk,config,force=False):
         feed.attempted_at=timezone.now();feed.save(update_fields=["attempted_at"])
     reply=call(config,"/live/api/feeds/"+feed.code+"/",{"revision":sent_revision,"payload":sent_payload})
     if reply.get("revision")!=sent_revision:raise ValueError("服务器未确认本次成绩版本")
+    if reply.get("graphics"):
+        _graphics_servers.add(config.endpoint)
     # A newer local publication created during upload must remain pending.
     with transaction.atomic():
         current=CloudConnection.objects.select_for_update().get(pk=config.pk)
@@ -170,3 +176,26 @@ def sync_once():
         except (ValueError,json.JSONDecodeError) as exc:
             PublicFeed.objects.filter(pk=feed.pk).update(error=str(exc)[:240])
             logger.warning("Public feed %s: %s",feed.pk,exc)
+        except Exception:
+            # Keep other competitions publishing even if one snapshot cannot be built.
+            logger.exception("Public feed %s failed; retaining the last acknowledgement",feed.pk)
+            PublicFeed.objects.filter(pk=feed.pk).update(error="本场公网发布失败，正在重试")
+
+
+@staff_member_required
+@require_POST
+def graphics(request,pk):
+    if not request.user.is_superuser:
+        return HttpResponse(status=403)
+    event=get_object_or_404(Event,pk=pk)
+    config=CloudConnection.objects.filter(pk=1).first()
+    feed=PublicFeed.objects.filter(**scope(event)).first()
+    if not audience_url(config,feed):
+        return JsonResponse({"error":"请先完成赛事同步"},status=409)
+    try:
+        result=call(config,f"/live/api/graphics/{feed.code}/",{"op":request.POST["op"]})
+    except (ValueError,KeyError) as exc:
+        message="请先升级云端至 v1.13.0" if "404" in str(exc) else str(exc)
+        return JsonResponse({"error":message},status=502)
+    links={role:config.endpoint+result[role] for role in ("director","output") if result["enabled"]}
+    return JsonResponse(links,headers={"Cache-Control":"no-store"})

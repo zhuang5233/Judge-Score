@@ -18,12 +18,12 @@ FONT=Path(__file__).parent/'static/competition/vendor/certificate-serif.otf'
 
 
 def template_info(t,prefix=""):
-    return dict(id=t.pk,event=t.event_id,name=t.name,layout=t.layout,revision=t.revision,background=f'{prefix}/certificate-template/{t.pk}/background/?v={t.revision}' if t.background else '')
+    return dict(id=t.pk,event=t.event_id,name=t.name,layout=validate_layout(t.layout),revision=t.revision,background=f'{prefix}/certificate-template/{t.pk}/background/?v={t.revision}' if t.background else '')
 
 
 def documents(r):
     from .report_center import catalog
-    return [dict(key=item['key'],label=item['label'],round=item['round'].pk,scope='overall' if item['kind']=='overall' else 'round',available=item['available'],reason=item['reason']) for item in catalog(r) if item['kind']!='start']
+    return [dict(key=item['key'],label=item['label'],round=item['round'].pk,group=item['round'].group,scope='overall' if item['kind']=='overall' else 'round',available=item['available'],reason=item['reason']) for item in catalog(r,include_starts=False)]
 
 
 def selected_document(items,key):
@@ -34,7 +34,13 @@ def selected_document(items,key):
 
 def source_info(b,item):
     from django.utils import timezone
-    variants=published_data(b)
+    from .report_center import print_group
+    label=print_group(b.round)
+    event=b.round.event
+    meeting=event.meeting.title if event.meeting_id else event.title
+    # Keep the edition's scores and identity keys intact when correcting a print label.
+    variants={scope:{mode:[dict(row,group=label,meeting=meeting,event=event.title) for row in rows] for mode,rows in batch.items()}
+              if batch is not None else None for scope,batch in published_data(b).items()}
     if variants[item['scope']] is None:raise ValueError('该版本尚未形成总成绩，请选择其他版本或分轮成绩')
     versions=[dict(id=v.pk,version=v.version,time=timezone.localtime(v.created).strftime('%m-%d %H:%M'),complete=v.content['complete']) for v in Bulletin.objects.filter(round_id=b.round_id).order_by('-version')]
     return dict(source=b.pk,version=b.version,complete=b.content['complete'],date=b.content['date'],variants=variants,document=item['key'],scope=item['scope'],label=item['label'],versions=versions)
@@ -54,7 +60,9 @@ def context(request,r):
     else:
         key=f"{'overall' if request.GET.get('scope')=='overall' else 'results'}:{r.pk}"
         item=next((v for v in choices if v['key']==key and (v['available'] or request.GET.get('source'))),None)
-        if item is None:item=next((v for v in choices if v['available']),next(iter(choices),None))
+        if item is None:
+            same_group=[v for v in choices if v['group']==r.group]
+            item=next((v for v in same_group if v['available']),next(iter(same_group),None))
     data=None;error=''
     if item:
         try:data=document_source(item,request.GET)
@@ -148,6 +156,7 @@ def print_context(layout,rows,date_text):
 def render_print(context,fmt):
     if not FONT.is_file():raise FileNotFoundError('缺少证书中文字体')
     from weasyprint import HTML
+    from .pdf_fonts import embed_cid_fonts
     from weasyprint.formatting_structure.boxes import TextBox
     html=render_to_string('competition/certificate_print.html',{**context,'font_url':FONT.as_uri()})
     document=HTML(string=html).render()
@@ -157,7 +166,7 @@ def render_print(context,fmt):
             for child in box._box.descendants():
                 if isinstance(child,TextBox) and (child.position_x<box.position_x-.5 or child.position_x+child.width>box.position_x+box.width+.5 or child.position_y<box.position_y-.5 or child.position_y+child.height>box.position_y+box.height+.5):raise ValueError(box.element.get('data-label')+'超出文本框，请加宽、加高或减小字号')
     if fmt=='html':return render_to_string('competition/certificate_print.html',{**context,'font_url':'/static/competition/vendor/certificate-serif.otf'})
-    return document.write_pdf()
+    return document.write_pdf(finisher=embed_cid_fonts)
 
 
 @staff_member_required

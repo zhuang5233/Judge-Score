@@ -21,7 +21,7 @@ async function status(){
   document.getElementById('cloudError').textContent=state.error;
   const entry=document.getElementById('publicEntry');
   if(entry.dataset.url!==state.public_url){
-   entry.innerHTML=state.entry_html;entry.dataset.url=state.public_url;renderQr();
+   entry.innerHTML=state.entry_html;entry.dataset.url=state.public_url;renderQr();graphics('status');
   }
  }catch{document.getElementById('cloudStatus').textContent='主机连接中断'}
  setTimeout(status,3000);
@@ -40,3 +40,36 @@ card.addEventListener('click',async event=>{
 });
 renderQr();
 status();
+
+async function graphics(op){
+ const panel=document.getElementById('gfx');
+ panel.hidden=!document.getElementById('publicEntry').dataset.url;
+ if(panel.hidden)return;
+ const buttons=panel.querySelectorAll('[data-gfx]');
+ buttons.forEach(b=>b.disabled=true);
+ const error=document.getElementById('gfxError');
+ try{
+  const response=await fetch('/event/'+card.dataset.cloudEvent+'/graphics/',{method:'POST',
+   headers:{'X-CSRFToken':card.querySelector('[name=csrfmiddlewaretoken]').value},body:new URLSearchParams({op})});
+  const data=await response.json();
+  if(!response.ok){error.textContent=data.error;return}
+  error.textContent='';
+  const links=document.getElementById('gfxLinks');
+  links.replaceChildren();
+  buttons.forEach(b=>b.hidden=(b.dataset.gfx==='start')===Boolean(data.director));
+  for(const [id,label] of [['director','导播控制'],['output','绿幕输出']]){
+   if(!data[id])continue;
+   const row=document.createElement('div');
+   row.className='cloudLinks';
+   row.innerHTML='<label>'+label+'<input readonly id="'+id+'"></label><button type="button" class="btn" data-copy="'+id+'">复制地址</button><a class="btn" target="_blank" rel="noreferrer">打开</a>';
+   row.querySelector('input').value=data[id];
+   row.querySelector('a').href=data[id];
+   links.append(row);
+  }
+ }catch{error.textContent='字幕服务连接失败，请检查网络'}
+ finally{buttons.forEach(b=>b.disabled=false)}
+}
+card.querySelectorAll('[data-gfx]').forEach(b=>b.onclick=()=>{
+ if(b.dataset.gfx==='start'||confirm('原有导播和绿幕链接将失效，继续操作？'))graphics(b.dataset.gfx);
+});
+graphics('status');

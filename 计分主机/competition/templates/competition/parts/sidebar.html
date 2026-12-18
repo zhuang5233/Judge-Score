@@ -5,7 +5,7 @@
 {% else %}<details class="headerMenu"><summary>{{group}}<svg class="navChevron" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></summary><div class="headerDropdown">
 {% firstof m.pk selection.event.meeting_id event.meeting_id as meet_id %}
 {% if group == "赛事" and meet_id and not print_station %}
-<a href="/?page=library">赛事库</a><a href="/meet/{{meet_id}}/">赛事资料</a><a href="/meet/{{meet_id}}/?tab=course">场地信息</a><a href="/meet/{{meet_id}}/pool/?tab=groups">组别管理</a><a href="/meet/{{meet_id}}/pool/">运动员库</a><a href="/meet/{{meet_id}}/?tab=staff">竞赛人员库</a><a href="/meet/{{meet_id}}/?tab=items">小项设置</a>
+<a href="/?page=library{% if selection %}&amp;round={{selection.pk}}{% endif %}">赛事库</a><a href="/meet/{{meet_id}}/?tab=course">场地信息</a><a href="/meet/{{meet_id}}/?tab=staff">竞赛人员库</a>
 {% elif group == "编排" and not print_station %}
 {% if selection %}
 <a href="/?page=starts&amp;tab=online&amp;round={{selection.pk}}">公网报名与申报</a><a href="/?page=starts&amp;round={{selection.pk}}">动作申报</a><a href="/?page=starts&amp;tab=dd&amp;round={{selection.pk}}">DD 动作库</a><a href="/?page=starts&amp;tab=draw&amp;round={{selection.pk}}">抽签</a><a href="/?page=starts&amp;tab=order&amp;round={{selection.pk}}">出发顺序</a>

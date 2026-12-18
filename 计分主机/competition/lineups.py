@@ -30,7 +30,9 @@ def candidates(r):
 def lineup(request,pk):
     if not request.user.is_superuser:return HttpResponse(status=403)
     r=get_object_or_404(Round.objects.select_for_update(),pk=pk)
-    Event.objects.select_for_update().get(pk=r.event_id)
+    event=Event.objects.select_for_update().get(pk=r.event_id)
+    if request.method=="POST" and event.archived:
+        return HttpResponse("请先在赛事库取消归档",status=409)
     starts=list(Attempt.objects.select_for_update().filter(round=r).order_by("jump","sequence"))
     units=candidates(r)
     by_unit=defaultdict(list)
@@ -44,11 +46,15 @@ def lineup(request,pk):
     if len(ordered)!=len(set(ordered)) or not set(ordered)<=units.keys()|by_unit.keys():
         return HttpResponse("名单包含重复或未登记的号码／队号",status=400)
     if not ordered:return HttpResponse("须保留至少一个参赛单位",status=400)
+    removed=by_unit.keys()-set(ordered)
+    for key in removed:
+        if any(a.status!="就绪" or a.start_snapshot or a.scorecard_set.exists() for a in by_unit[key]):
+            return HttpResponse(f"{key} 号已有出场记录，请保留该号码，在控制台处理比赛状态。",status=409)
     old=max((a.sequence for a in starts),default=0)
     offset=max(old,len(ordered)*3)+1
     if offset>100000000:return HttpResponse("顺序号超出范围",status=400)
     Attempt.objects.filter(round=r).update(sequence=F("sequence")+offset)
-    for key in by_unit.keys()-set(ordered):
+    for key in removed:
         for a in by_unit[key]:
             Record.objects.create(attempt=a,operator=request.user,note=f"管理员撤出本轮 · 原状态 {a.status} · 原序 {a.sequence}")
             a.status="取消编排"

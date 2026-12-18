@@ -55,11 +55,15 @@ def archive(request,pk):
     if not request.user.is_superuser: return HttpResponse(status=403)
     with transaction.atomic():
         event=get_object_or_404(Event.objects.select_for_update(),pk=pk)
-        close=request.POST.get("mode")=="archive"
+        if request.POST.get("mode") not in ("archive","open"):
+            return HttpResponse("请选择归档或取消归档",status=400)
+        close=request.POST["mode"]=="archive"
         if close and Attempt.objects.filter(round__event=event,status="收分中").exists():
             return HttpResponse("该场仍在收分，请先结束当前出场。",status=409)
         event.archived=close
         event.save(update_fields=["archived"])
+    if not close and request.POST.get("source")=="setup":
+        return redirect(f"/setup/event/{event.pk}/")
     return redirect("/?page=library")
 
 @staff_member_required

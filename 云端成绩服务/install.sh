@@ -91,6 +91,8 @@ User=yiwei-public
 Group=yiwei-public
 WorkingDirectory=/opt/yiwei-public/app
 EnvironmentFile=/etc/yiwei-public/service.env
+Environment=UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN=4
+TimeoutStopSec=15
 ExecStart=/opt/yiwei-public/venv/bin/uvicorn asgi:application --host 127.0.0.1 --port 18690 --workers 1 --no-proxy-headers --no-access-log
 Restart=on-failure
 RestartSec=3

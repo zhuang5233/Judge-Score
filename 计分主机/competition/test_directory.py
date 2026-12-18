@@ -54,14 +54,84 @@ class DirectoryTests(TestCase):
         choices=payload(entry,True)["rosters"][str(r.pk)]["candidates"]
         self.assertEqual(len(choices),3)
         data={str(i):p["id"] for i,p in enumerate(choices,1)}
-        team_proposal(entry,r,"吉林",dict(data,op="propose",id="x"))
+        team_proposal(entry,r,"吉林",dict(data,op="propose",id="x",team_name="2"))
         self.assertFalse(TeamRoster.objects.exists())
         team_proposal(entry,r,"辽宁",dict(op="accept",proposal="x"))
         team_proposal(entry,r,"吉林",dict(op="confirm",proposal="x"))
-        self.assertEqual({m["bib"] for m in TeamRoster.objects.get().members},{"1-1","1-2","1-3"})
+        self.assertEqual({m["bib"] for m in TeamRoster.objects.get().members},{""})
         self.post("renumber",stage=r.pk,first=7)
         self.assertEqual(set(Attempt.objects.values_list("bib",flat=True)),{"7-1","7-2","7-3"})
         self.assertTrue(all(not p["bib"] for p in self.m.athletes.values()))
+
+    def mixed_entry(self):
+        self.seed()
+        for name,sex,unit in [("四","女","吉林"),("五","男","吉林"),("六","男","辽宁")]:
+            self.post("person",name=name,sex=sex,unit=unit,age="甲组")
+        r=self.stage("AET","混合甲组")
+        entry=OnlineEntry.objects.create(event=r.event,operator=self.user,enabled=True,grants={"吉林":"a","辽宁":"b"})
+        choices=payload(entry,True)["rosters"][str(r.pk)]["candidates"]
+        ids={p["name"]:p["id"] for p in choices}
+        return r,entry,lambda names:{str(i):ids[name] for i,name in enumerate(names,1)}
+
+    def test_two_joint_teams_reverse_order(self):
+        r,entry,pick=self.mixed_entry()
+        for number,names in [("2","一二三"),("1","四五六")]:
+            team_proposal(entry,r,"吉林",dict(pick(names),op="propose",id=number,team_name=number))
+            team_proposal(entry,r,"辽宁",dict(op="accept",proposal=number))
+            team_proposal(entry,r,"吉林",dict(op="confirm",proposal=number))
+        self.assertFalse(Attempt.objects.exists())
+        self.assertEqual(Registration.objects.filter(bib="").count(),6)
+        self.post("renumber",stage=r.pk,first=9)
+        self.assertEqual(Attempt.objects.get(name="一").bib,"10-1")
+        self.assertEqual(Attempt.objects.get(name="四").bib,"9-1")
+        self.assertEqual({m["team_name"] for m in payload(entry,True)["rosters"][str(r.pk)]["members"]},{"1","2"})
+
+    def test_two_local_teams_use_team_bibs_from_assign(self):
+        r,entry,_=self.mixed_entry()
+        people=self.m.athletes
+        for p in people.values():
+            p["unit"]="吉林"
+        self.m.athletes=people
+        self.m.save()
+        entry.event.meeting=self.m
+        def submit(number,names):
+            candidates=payload(entry,True)["rosters"][str(r.pk)]["candidates"]
+            ids={p["name"]:p["id"] for p in candidates}
+            team_proposal(entry,r,"吉林",dict({str(i):ids[n] for i,n in enumerate(names,1)},op="propose",id=number,team_name=number))
+        submit("2","一二三")
+        with self.assertRaisesRegex(ValueError,"队名"):
+            submit("2","四五六")
+        submit("1","四五六")
+        self.assertFalse(Attempt.objects.exists())
+        self.assertEqual(self.client.post(f"/round/{r.pk}/assign/",dict(first=5)).status_code,302)
+        self.assertEqual(Attempt.objects.get(name="四").bib,"5-1")
+        self.assertEqual(Attempt.objects.get(name="一").bib,"6-1")
+
+    def test_team_name_required_reserved_and_released(self):
+        r,entry,pick=self.mixed_entry()
+        x=dict(pick("一二三"),op="propose",id="x")
+        for invalid in ("","  ","甲"*101):
+            with self.assertRaisesRegex(ValueError,"队名"):
+                team_proposal(entry,r,"吉林",dict(x,team_name=invalid))
+        team_proposal(entry,r,"吉林",dict(x,team_name="1"))
+        y=dict(pick("四五六"),op="propose",id="y",team_name="1")
+        with self.assertRaisesRegex(ValueError,"队名"):
+            team_proposal(entry,r,"吉林",y)
+        with self.assertRaisesRegex(ValueError,"队名"):
+            team_proposal(entry,r,"辽宁",y)
+        team_proposal(entry,r,"吉林",dict(op="cancel",proposal="x"))
+        team_proposal(entry,r,"吉林",y)
+        self.assertEqual(entry.proposals["y"]["team_name"],"1")
+
+    def test_admin_team_name(self):
+        a,b,c=self.seed()
+        r=self.stage("AET","混合甲组")
+        team=dict(stage=r.pk,owner="吉林",number="",**{"1":a,"2":b,"3":c})
+        self.post("team",400,**team)
+        self.post("team",team_name="吉林长春联队",**team)
+        members=TeamRoster.objects.get().members
+        self.assertEqual({m["team_name"] for m in members},{"吉林长春联队"})
+        self.assertTrue(all(not m["bib"] for m in members))
 
     def test_pair_and_staff(self):
         a,b,c=self.seed()
@@ -108,7 +178,7 @@ class DirectoryTests(TestCase):
         other=self.stage()
         self.post("number",first=1)
         self.post("join",stage=other.pk,keys=[a])
-        self.post("team",stage=r.pk,owner="吉林",**{"1":a,"2":b,"3":c,"男替补":d})
+        self.post("team",stage=r.pk,owner="吉林",team_name="吉林联队",**{"1":a,"2":b,"3":c,"男替补":d})
         self.post("team",stage=r.pk,owner="吉林",team=1,**{"1":d,"2":b,"3":c,"男替补":a})
         self.assertEqual(Attempt.objects.get(round=r,bib="1-1").name,"替补甲")
         self.post("person",key=a,name="改名",unit="吉林",sex="男",age="甲组",bib="91")
@@ -215,3 +285,53 @@ class DirectoryTests(TestCase):
         self.post("number",keys=keys,first="1")
         self.assertEqual({p["name"]:p["bib"] for p in self.m.athletes.values()},
                          {"甲":"01","乙":"02","丙":"2","丁":"1","戊":""})
+
+    def test_team_draw(self):
+        from unittest.mock import patch
+        from .declarations import save_declaration
+        r,entry,pick=self.mixed_entry()
+        for number,names in [('1','二三一'),('2','五六四')]:
+            team_proposal(entry,r,'吉林',dict(pick(names),op='propose',id=number,team_name='吉林长春联队'+number))
+            team_proposal(entry,r,'辽宁',dict(op='accept',proposal=number))
+            team_proposal(entry,r,'吉林',dict(op='confirm',proposal=number))
+        row=Registration.objects.get(name='二')
+        save_declaration(row,r,1,dict(code='bFF',ramp='3'),self.user)
+        self.assertFalse(Attempt.objects.exists())
+        url=f'/round/{r.pk}/draw/'
+        with patch('secrets.SystemRandom.shuffle',side_effect=lambda order:order.reverse()):
+            response=self.client.post(url,dict(version=0,one_click=1))
+            self.assertEqual(response.status_code,302,response.content[:200])
+        self.assertEqual(list(Attempt.objects.order_by('sequence').values_list('name','bib')),
+                         list(zip('五六四二三一',['1-1','1-2','1-3','2-1','2-2','2-3'])))
+        self.assertEqual({m['team_name'] for m in TeamRoster.objects.get().members},{'吉林长春联队1','吉林长春联队2'})
+        a=Attempt.objects.get(registration=row)
+        self.assertEqual((a.code,a.ramp,a.bib),('bFF','3','2-1'))
+        self.assertEqual(self.client.post(url,dict(version=0)).status_code,409)
+        self.assertEqual(self.client.post(url,dict(version=1,ordered='2 1')).status_code,302)
+        a.refresh_from_db()
+        self.assertEqual((a.code,a.ramp,a.bib),('bFF','3','1-1'))
+        self.assertEqual(list(Attempt.objects.order_by('sequence').values_list('name',flat=True)),list('二三一五六四'))
+
+    def test_pair_draw(self):
+        from .declarations import save_declaration
+        a,b,_=self.seed()
+        for name in ('四','五'):
+            self.post("person",name=name,sex="男",unit="吉林",age="甲组")
+        r=self.stage("AES")
+        self.post("team",stage=r.pk,owner="吉林",number="",左=a,右=b)
+        entry=OnlineEntry.objects.create(event=r.event,operator=self.user,enabled=True,grants={"吉林":"a"})
+        choices=payload(entry,True)["rosters"][str(r.pk)]["candidates"]
+        ids={p["name"]:p["id"] for p in choices}
+        team_proposal(entry,r,"吉林",dict(op="propose",左=ids["五"],右=ids["四"]))
+        self.assertFalse(Registration.objects.exclude(bib="").exists())
+        first,row=Registration.objects.order_by("pk")
+        save_declaration(row,r,1,dict(code="bFF",ramp="2",right_ramp="3"),self.user)
+        response=self.client.post(f'/round/{r.pk}/draw/',dict(version=0,ordered=f'{row.code} {first.code}'))
+        self.assertEqual(response.status_code,302,response.content[:200])
+        self.assertEqual(list(Attempt.objects.order_by('sequence').values_list('bib',flat=True)),['1','2'])
+        self.assertEqual([(m['name'],m['bib']) for m in TeamRoster.objects.get().members if m['team']=='1'],[('五','1-1'),('四','1-2')])
+        attempt=Attempt.objects.get(registration=row)
+        self.assertEqual((attempt.bib,attempt.ramp,attempt.right_ramp),('1','2','3'))
+        self.assertEqual(self.client.post(f'/round/{r.pk}/draw/',dict(version=1,ordered='2 1')).status_code,302)
+        attempt.refresh_from_db()
+        self.assertEqual((attempt.bib,attempt.ramp,attempt.right_ramp),('2','2','3'))

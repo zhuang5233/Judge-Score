@@ -6,7 +6,7 @@
 <div class="consolePanels">{% include "competition/parts/queue.html" %}
 <section class="consoleWork attemptControl" id="jumpControl" data-active="{{active.pk}}">
 {% with a=control_attempt %}{% if a %}
-<header class="controlSubject"><div class="athleteIdentity"><strong><span>{{a.bib}}</span> {{a.name}}</strong><span>{{a.unit}} · 第 {{a.jump}} 跳 · {{a.status}}</span></div><div class="identityState"><span class="tag">{% if a == active %}当前出场{% elif a.status == "就绪" or a.status == "成绩待定" %}待出场{% else %}查看记录{% endif %}</span>{% if active and a != active %}<a class="returnCurrent" data-inspect="{{active.pk}}" href="?round={{selection.pk}}&amp;inspect={{active.pk}}#jumpControl">回到当前</a>{% endif %}<span class="receivedCount">已收 {{desk_received}} / {{selection.seats}}</span></div></header>
+<header class="controlSubject"><div class="athleteIdentity"><strong><span>{{a.bib}}</span> {{a.name}}</strong><span>{{a.unit}} · 第 {{a.jump}} 跳 · {{published_exception|default:a.status}}</span></div><div class="identityState"><span class="tag">{% if a == active %}当前出场{% elif a.status == "就绪" or a.status == "成绩待定" %}待出场{% else %}查看记录{% endif %}</span>{% if active and a != active %}<a class="returnCurrent" data-inspect="{{active.pk}}" href="?round={{selection.pk}}&amp;inspect={{active.pk}}#jumpControl">回到当前</a>{% endif %}<span class="receivedCount">已收 {{desk_received}} / {{selection.seats}}</span></div></header>
 {% include "competition/parts/attempt_actions.html" %}
 {% include "competition/parts/score.html" %}
 {% else %}<p class="consoleEmpty">本轮暂无出场选手，请先导入名单。</p>{% endif %}{% endwith %}

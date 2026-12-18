@@ -1,0 +1,100 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>一苇 · 转播包装</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f8;color:#091c46;font:15px "PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}header,nav,.bar,.tools,.controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{background:#062687;color:white;padding:16px 3%}header strong{font:italic 950 24px Arial;letter-spacing:1px}header small{border-left:1px solid #7390d8;padding-left:18px}main{width:94%;max-width:1640px;margin:22px auto}.end{margin-left:auto}button,select,input{font:inherit;color:inherit;background:white;border:1px solid #c6d0e1;border-radius:6px;min-height:44px;padding:0 16px}button{cursor:pointer;font-weight:600;transition:transform .14s,background .16s}button:active{transform:scale(.96)}button:hover{background:#eaf1ff;color:#073aa8}.primary,.active{background:#0634b9;color:white;border-color:#0634b9}header button{color:#062687}nav{margin-bottom:16px}nav b{font-size:20px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}.monitor,section{background:white;border-radius:9px;overflow:hidden;box-shadow:0 2px 6px #132e5612}.bar{padding:13px 16px;font-weight:600}.bar small{letter-spacing:1px;font:700 11px Arial;color:#4b6595}.bar button{min-height:32px;font-size:13px}.lamp{background:#a7b4cc;width:9px;height:9px;border-radius:50%}.live{background:#eb294c}.screen{position:relative;aspect-ratio:16/9;overflow:hidden;background:#00ff00;container-type:inline-size}.controls{justify-content:center;padding:16px}.controls button{min-width:120px}.controls .primary{min-width:190px}section{padding:20px}.tools{margin-bottom:18px}#types{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}#types button{text-align:left;padding:15px 12px}#types small{font:700 12px Arial;margin-right:10px;opacity:.68}#edit{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid #e2e8f3;margin-top:18px;padding-top:16px}input{flex:1;min-width:160px}label{font-size:14px;color:#506283}footer{text-align:center;color:#546888;padding:16px;font-size:13px}
+body.output{background:#00ff00;display:grid;place-items:center;min-height:100dvh;overflow:hidden}body.output .screen,.screen:fullscreen{width:min(100vw,177.7778dvh)}
+/* Canvas dimensions are relative to a 1920 × 1080 signal. */
+.art{position:absolute;inset:0;color:#fff;line-height:1.15;font-size:1.65cqw;font-weight:650;--ink:#061945;--blue:#0735b9;--gold:#ffca32;--pale:#eaf1ff;--rail:linear-gradient(107deg,#05143d 0%,#082473 62%,#073fc6 100%);animation:enter .32s both}
+.art *{white-space:nowrap}.art.leave{animation:exit .18s both}@keyframes enter{from{opacity:0;transform:translateY(1cqw)}}@keyframes exit{to{opacity:0;transform:translateY(.7cqw)}}
+.band,.head,.line,.data,.foot,.cap,.ribbon{display:flex;align-items:center}.art b,.art i,.num{font-family:Arial,"PingFang SC","Microsoft YaHei",sans-serif;font-weight:800}.art i{font-style:italic;letter-spacing:.06em}.art small{font-size:.72em;font-weight:500}.art .gold{color:var(--gold)}.plate{position:absolute;bottom:5.8%;left:6%;width:66%}.cap{width:max-content;background:var(--gold);color:var(--ink);font-size:1.32cqw;gap:1cqw;padding:.55cqw 2.6cqw .55cqw 1.2cqw;clip-path:polygon(0 0,95% 0,100% 100%,0 100%)}.band,.head,.hero{position:relative;isolation:isolate;background:var(--rail);overflow:hidden}.ridge{position:absolute;z-index:-1;right:0;bottom:0;height:100%;width:65%;opacity:.33}.band{height:6.6cqw;border-right:.42cqw solid var(--gold)}.bib{height:100%;display:grid;place-items:center;min-width:8.6cqw;padding-right:1cqw;background:var(--blue);color:white;clip-path:polygon(0 0,100% 0,82% 100%,0 100%);font:bold italic 3.5cqw Arial}.person{padding:0 1.2cqw;flex:1;min-width:0}.person strong{font-size:2.65cqw;letter-spacing:.05em}.person div{margin-top:.34cqw;color:#dae6ff;font-size:1.36cqw}.value{padding:0 1.7cqw;border-left:.08cqw solid #6d94e1;text-align:right}.value b{display:block;font-size:2.45cqw}.value small{color:#e1ebff}.result{background:var(--gold);color:var(--ink);align-self:stretch;display:grid;align-content:center;justify-items:center;padding:0 1.7cqw}.result b{font-size:2.9cqw}.foot{background:var(--pale);color:var(--ink);padding:.6cqw 1.4cqw;gap:1.7cqw;font-size:1.32cqw;border-bottom:.22cqw solid #1745c5}.sig{display:inline-flex;gap:.25em;transform:skew(-24deg);margin:0 .45em 0 .22em}.sig span{width:.31em;height:1em;background:currentColor}.sig span:last-child{height:.72em;align-self:end;background:#ffca32}.cap .sig span:last-child{background:#0845c5}.hero{position:absolute;width:78%;left:11%;top:32%;padding:2cqw 3cqw;border-left:.55cqw solid var(--gold)}.hero h1{font-size:3.45cqw;margin:1.35cqw 0 1cqw;letter-spacing:.03em}.hero .ribbon{color:var(--gold);gap:1cqw;font-size:1.4cqw}.hero .data{margin-top:1.5cqw;border-top:.1cqw solid #7394de;padding-top:1.1cqw;font-size:1.4cqw}.board{position:absolute;left:13%;width:74%;top:50%;transform:translateY(-50%)}.head{padding:1.12cqw 1.6cqw;font-size:2.14cqw;border-left:.45cqw solid var(--gold)}.head small{font-size:1.35cqw}.line{display:grid;height:3.7cqw;background:#fff;color:var(--ink);padding:0 1.4cqw;gap:.7cqw}.line:nth-child(even){background:#e8effd}.line.labels{height:2.5cqw;font-size:1.18cqw;background:#0a3cab;color:white}.line.focus{background:#ffcf43}.line>span:last-child{text-align:right;font-weight:800}.line>span:first-child{text-align:center}.line .num{font-size:1.07em}.board .foot{color:#fff;background:#071e55;border:0;font-size:1.15cqw;padding:.75cqw 1.6cqw}.mini{left:5%;width:31%;font-size:1.44cqw}.mini .head{font-size:1.55cqw}.mini .line{height:3.12cqw;padding:0 .8cqw}.mini .head small{font-size:1.1cqw}.mini .labels{height:2.2cqw}.next{left:auto;right:5%;width:38%}.next .band{height:5.35cqw}.next .person strong{font-size:2cqw}.next .bib{font-size:2.8cqw;min-width:6cqw}.next .person div{font-size:1.15cqw}.next .value b{font-size:1.85cqw}.alert{width:88%}.alert .band{height:4.7cqw;padding:0 2cqw;font-size:2.05cqw}.medal{bottom:10%;left:19%;width:62%}.medal .bib{color:#08205c;background:var(--gold);font-size:2.3cqw}.medal .band{height:8cqw}.medal .cap{background:var(--blue);color:white}.medal .cap .sig span:last-child{background:var(--gold)}
+@media(max-width:900px){.grid{grid-template-columns:1fr}#types{grid-template-columns:repeat(3,1fr)}header small,footer{display:none}select,input{font-size:16px;max-width:100%}.bar button{min-height:44px}.controls{gap:6px;padding:12px 0}.controls button,.controls .primary{min-width:0;flex:1;padding:0 6px}section{padding:12px}#types button{padding:12px 6px;font-size:14px}#types small{display:block;margin-bottom:5px}nav b{font-size:16px}header strong{font-size:18px}.bar{padding:6px 10px;gap:8px}header{gap:8px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<body>
+<header><strong>YIWEI</strong><small>转播包装</small><span class="end">模拟赛事</span><button id="out">打开绿幕输出 ↗</button></header>
+<main><nav><b>全国自由式滑雪空中技巧锦标赛</b><select class="end" id="mode"><option>男子个人</option><option>女子个人</option><option>混合团体</option><option>双人同步</option></select><select id="phase"><option>决赛</option><option>预赛</option></select></nav>
+<div class="grid"><div class="monitor"><div class="bar"><small>PREVIEW</small>预览<span id="pn" class="end"></span><button id="again">重播动画</button></div><div class="screen" id="preview"></div></div>
+<div class="monitor"><div class="bar"><span class="lamp"></span><small>PROGRAM</small>播出<span class="end" id="on">已清屏</span></div><div class="screen" id="program"></div></div></div>
+<div class="controls"><button id="previous">上一条</button><button class="primary" id="take">播出 →</button><button id="next">下一条</button><button id="clear">清屏</button></div>
+<section><div id="types"></div><div id="edit"></div></section>
+<footer>← → 切换模板　　空格 播出　　Esc 清屏　　·　　本机演示，使用虚构数据</footer></main>
+<script>
+const $=id=>document.getElementById(id), esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const names='赛事开场 出发顺序 选手出场 下一出场 本跳成绩 目前排名 成绩公告 晋级名单 最终总成绩 颁奖字幕 赛事通知 自定义字幕'.split(' ')
+const sig='<span class="sig"><span></span><span></span></span>'
+const mountain='<svg class="ridge" viewBox="0 0 700 160" preserveAspectRatio="none"><path fill="#306df1" d="M0 160 208 46 302 98 478 2 700 123V160"/><path fill="#001b72" d="M182 160 478 2 414 80 490 54 700 158"/>'+Array.from({length:10},(_,i)=>'<path fill="none" stroke="#a5caff" stroke-width="1.2" transform="translate(0 '+i*8+')" d="M0 160 209 46 303 98 478 2 540 43 591 14 700 90"/>').join('')+'</svg>'
+const units='吉林 黑龙江 北京 河北 新疆 辽宁 内蒙古 四川 上海 山东 山西 陕西'.split(' ')
+const men='陈宇航 周明轩 林子昂 王浩然 李嘉诚 张一鸣 许飞 韩冬 杨安 唐逸 高远 秦云'.split(' '),women='林雪 张宁 许悦 周晓彤 江雨 李晴 赵晨 陈安然 宋琳 徐晓 孙岚 郑馨'.split(' ')
+const codes=['bFF','bFdF','bL','bFT'],dd=['3.150','3.525','2.050','2.850']
+let t=2,n=1,page=0,msg='欢迎来到莲花山滑雪场',title='现场信息',air='',airName='',best=true
+const isOut=location.hash==='#output'
+const channel='yiwei-'+(location.search||'demo')
+const bc=window.BroadcastChannel?new BroadcastChannel(channel):null
+function render(){
+const m=$('mode').selectedIndex,group=$('mode').value+(t===8?'':' · '+$('phase').value),team=m>1,scale=m===2?3:1
+const rows=units.map((u,i)=>{let a=+(scale*(92.6-i*1.47)).toFixed(2),b=+(scale*(a/scale+(i%2?0.72:-1.35))).toFixed(2)
+return {i,name:m===0?men[i]:m===1?women[i]:m===2?[men[i],women[i],men[(i+3)%12]].join(' / '):men[i]+' / '+women[i],unit:u+'代表队',bib:team?i+1:[8,3,12,6,11,5,4,7,9,2,10,1][i],code:codes[i%4],dd:dd[i%4],a:a.toFixed(2),b:b.toFixed(2),score:(best?Math.max(a,b):a+b).toFixed(2)}})
+const x=rows[n],who=team?x.unit:x.name,sub=team?x.name:x.unit
+const cap=v=>'<div class="cap">'+sig+v+'</div>'
+const head=v=>'<div class="head">'+mountain+sig+v+'<small class="end">'+group+'</small></div>'
+const foot=v=>'<div class="foot">'+v+'<i class="end">YIWEI</i></div>'
+const value=(k,v)=>'<div class="value"><small>'+k+'</small><b>'+v+'</b></div>'
+let html=''
+if(t===0)html='<div class="hero">'+mountain+'<div class="ribbon">'+sig+'<i>FREESTYLE SKI</i></div><h1>全国自由式滑雪空中技巧锦标赛</h1>'+group+'<div class="data">长春 · 莲花山滑雪场<span class="end">2026.12.17</span></div></div>'
+else if([2,3,4,9].includes(t)){
+const award=t===9,score=t===4
+html='<div class="plate '+(t===3?'next':award?'medal':'')+'">'+cap((t===3?'下一出场　':score?'第二轮成绩　':award?'颁奖仪式　':'第二轮　')+group)+'<div class="band">'+mountain+'<div class="bib">'+(award?['冠军','亚军','季军'][n]:String(x.bib).padStart(2,'0'))+'</div><div class="person"><strong>'+who+'</strong><div>'+sub+'</div></div>'+(award?value('总成绩',x.score):score?value('本轮得分',x.b)+'<div class="result"><small>目前排名</small><b>'+(n+1)+'</b></div>':m===2?value('队号',x.bib):value('DD '+x.dd,x.code))+'</div>'+(score?foot('第一轮　'+x.a+'　　 第二轮　'+x.b+'　　 '+(best?'最佳':'累计')+'　'+x.score):'')+'</div>'
+}else if(t>=10)html='<div class="plate alert">'+cap(t===10?'赛事通知':esc(title))+'<div class="band">'+mountain+esc(t===10?'因风速变化，比赛暂时暂停':msg)+'</div></div>'
+else{
+const mini=t===5,start=t===1,split=t===6,qual=t===7,count=qual||mini?6:8
+let data=rows.slice(page*count,page*count+count)
+if(start)data=data.map((_,i)=>rows[(i+page*count+3)%12])
+const mixed=start&&m===2;const cols=mixed?'0.8fr 0.8fr 1.7fr 3fr 2fr 2.7fr':mini?'1fr 2fr 2fr 2fr':start?'1fr 1fr 3fr 2fr 1.5fr 1.4fr':split?'1fr 2fr 2fr 1.6fr 1.6fr 1.6fr':'1fr 1fr 3fr 2.5fr 1.6fr'
+const line=(items,c)=>'<div class="line '+c+'" style="grid-template-columns:'+cols+'">'+items.map(v=>'<span class="'+(/^[\d.]+$/.test(v)?'num':'')+'">'+v+'</span>').join('')+'</div>'
+const labels=team?['单位','姓名']:['姓名','单位']
+html='<div class="board '+(mini?'mini':'')+'">'+head(t===8?'成绩公告':names[t])+line(mini?['排名',team?'单位':'姓名',team?'队号':'单位','总分']:[start?'顺序':'排名',...(!split?[team?'队号':'号码']:[]),...labels,...(start?['动作','DD']:split?['第一轮','第二轮','总分']:['总分'])],'labels')+
+data.map((r,i)=>line(mini?[r.i+1,team?units[r.i]:r.name,team?r.bib:units[r.i],r.score]:[start?page*count+i+1:r.i+1,...(!split?[r.bib]:[]),...(team?[r.unit,'<small>'+r.name+'</small>']:[r.name,r.unit]),...(start?[mixed?'<small>bFF / bL / bFT</small>':r.code,mixed?'<small>3.150 / 2.050 / 2.850</small>':r.dd]:split?[r.a,r.b,r.score]:[r.score])],r.i===n?'focus':'')).join('')+foot(qual?'晋级决赛　6 名':mini?names[t]+'　暂列前六':(start?'第二轮':best?'两轮取最佳':'两轮相加')+'　　 '+(page+1)+' / 2')+'</div>'
+}
+return '<div class="art">'+html+'</div>'
+}
+let token=0
+function paint(html){
+const el=$('program'),id=++token
+if(el.firstChild && !matchMedia('(prefers-reduced-motion:reduce)').matches){
+el.firstChild.classList.add('leave')
+setTimeout(()=>{if(id===token)el.innerHTML=html},185)
+}else el.innerHTML=html
+}
+if(isOut){
+document.body.innerHTML='<div class="screen" id="program"></div>'
+document.body.className='output';document.body.ondblclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen()}
+if(bc){bc.onmessage=e=>{if(e.data.type==='frame')paint(renderState(e.data.state))};bc.postMessage({type:'ready'})}
+function renderState(s){if(!s)return '';const d=document.createElement('div');d.innerHTML='<select id="mode"><option>男子个人</option><option>女子个人</option><option>混合团体</option><option>双人同步</option></select><select id="phase"><option>决赛</option><option>预赛</option></select>';d.hidden=true;document.body.append(d);$('mode').selectedIndex=s.mode;$('phase').selectedIndex=s.phase;({t,n,page,msg,title,best}=s);const html=render();d.remove();return html}
+}else{
+let state=null
+function send(){bc?.postMessage({type:'frame',state})}
+if(bc)bc.onmessage=e=>{if(e.data.type==='ready')send()}
+function preview(){ $('pn').textContent=names[t];$('preview').innerHTML=render()}
+function select(id){
+t=(id+12)%12;page=0;if(t===9)n=Math.min(n,2)
+$('types').innerHTML=names.map((v,i)=>'<button aria-pressed="'+(i===t)+'" class="'+(i===t?'active':'')+'" onclick="select('+i+')"><small>'+String(i+1).padStart(2,'0')+'</small>'+v+'</button>').join('')
+const team=$('mode').selectedIndex>1
+$('edit').innerHTML=t===11?'<input id="ttl" aria-label="标题" maxlength="12"><input id="msg" aria-label="字幕内容" maxlength="36">':t===10?'<label>比赛暂停通知</label>':t===0?'<label>长春 · 莲花山滑雪场　2026.12.17</label>':'<label for="row">'+(t===9?'奖项':team?'队伍':'运动员')+'</label><select id="row">'+units.slice(0,t===9?3:12).map((u,i)=>'<option '+(n===i?'selected':'')+'>'+(t===9?['冠军','亚军','季军'][i]+'　':'')+u+'　'+(team?'代表队':$('mode').selectedIndex?women[i]:men[i])+'</option>').join('')+'</select>'+([1,6,8].includes(t)?'<label for="pages">页码</label><select id="pages"><option>1 / 2</option><option>2 / 2</option></select>':'')+([4,5,6,7,8,9].includes(t)?'<label for="calc">赛制</label><select id="calc"><option>两轮取最佳</option><option>两轮相加</option></select>':'')
+if($('row'))$('row').onchange=e=>{n=e.target.selectedIndex;preview()}
+if($('pages'))$('pages').onchange=e=>{page=e.target.selectedIndex;preview()}
+if($('calc')){$('calc').selectedIndex=best?0:1;$('calc').onchange=e=>{best=!e.target.selectedIndex;preview()}}
+if(t===11){$('ttl').value=title;$('msg').value=msg;$('msg').oninput=e=>{msg=e.target.value;preview()};$('ttl').oninput=e=>{title=e.target.value;preview()}}
+preview()
+}
+function take(clear){
+state=clear?null:{t,n,page,msg,title,best,mode:$('mode').selectedIndex,phase:$('phase').selectedIndex}
+air=clear?'':render();airName=clear?'已清屏':names[t];$('on').textContent=airName;document.querySelector('.lamp').classList.toggle('live',!clear);paint(air);send()
+}
+$('take').onclick=()=>take(false);$('clear').onclick=()=>take(true)
+$('out').onclick=()=>window.open(location.href.split('#')[0]+'#output','yiwei_output')
+
+$('again').onclick=preview;$('mode').onchange=$('phase').onchange=()=>select(t)
+$('previous').onclick=()=>select(t-1);$('next').onclick=()=>select(t+1)
+document.onkeydown=e=>{if(e.target.matches('select,input'))return;if(e.key==='Escape')take(true);if(e.key==='ArrowLeft')select(t-1);if(e.key==='ArrowRight')select(t+1);if(e.code==='Space'){e.preventDefault();take(false)}}
+select(4);take(false);select(2)
+}
+</script></body></html>

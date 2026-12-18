@@ -1,6 +1,19 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{% if managed %}比赛设置{% else %}本场资料与规则{% endif %}</title>{% include "competition/parts/styles.html" %}</head><body>
 <div class="app host horizontalHost{% if managed %} competitionSetup{% endif %}">{% include "competition/parts/sidebar.html" %}<main><div class="topbar"><div><a href="{% if managed %}/meet/{{event.meeting_id}}/{% else %}/?page=library{% endif %}">{% if managed %}赛事资料{% else %}赛事库{% endif %}</a>　›　<strong>{% firstof event.title saved.title "新建比赛" %}</strong></div></div>
-<div class="workspace">{% if managed %}{% include "competition/parts/item_tabs.html" %}{% endif %}<form method="post" id="builder" {% if managed %}data-managed{% endif %} data-kind="{{event.kind}}" data-method="{{event.format_name}}" {% if saved %}action="/setup/draft/{{saved.pk}}/"{% endif %} novalidate>{% csrf_token %}<input type="hidden" name="origin" value="{{origin}}">{% if origin %}<p>规则复制自 {{origin}}</p>{% endif %}<input type="hidden" name="revision" value="{{revision}}"><input type="hidden" name="group_plan"><input type="hidden" name="wizard_step" value="{% firstof wizard_step 0 %}">{{plan|json_script:"initial-groups"}}
+<div class="workspace">
+{% if event.archived %}
+<section class="card">
+  <header><h2>比赛已归档</h2></header>
+  <p>当前仅可查看。取消归档后可修改本场比赛，不影响其他小项。</p>
+  <ul>{% for stage in event.round_set.all %}<li>{{stage.group}} · {{stage.name}}</li>{% endfor %}</ul>
+  <form method="post" action="/library/{{event.pk}}/archive/">{% csrf_token %}
+    <input type="hidden" name="source" value="setup">
+    <button class="btn primary" name="mode" value="open">取消归档并编辑</button>
+    <a class="btn" href="/?page=library&amp;state=archived">返回赛事库</a>
+  </form>
+</section>
+{% else %}
+{% if managed %}{% include "competition/parts/item_tabs.html" %}{% endif %}<form method="post" id="builder" {% if managed %}data-managed{% endif %} data-kind="{{event.kind}}" data-method="{{event.format_name}}" {% if saved %}action="/setup/draft/{{saved.pk}}/"{% endif %} novalidate>{% csrf_token %}<input type="hidden" name="origin" value="{{origin}}">{% if origin %}<p>规则复制自 {{origin}}</p>{% endif %}<input type="hidden" name="revision" value="{{revision}}"><input type="hidden" name="group_plan"><input type="hidden" name="wizard_step" value="{% firstof wizard_step 0 %}">{{plan|json_script:"initial-groups"}}
 <div class="steps" aria-label="建赛步骤">{% if not managed %}<button type="button" data-step="0"><b>1</b>赛事信息</button>{% endif %}<button type="button" data-step="1">{% if not managed %}<b>2</b>{% endif %}项目与赛制</button><button type="button" data-step="2">{% if not managed %}<b>3</b>{% endif %}核对与保存</button></div>
 {% if not managed %}<section data-panel="0" class="card"><header><h2>赛事基本信息</h2></header><div class="editFields">{{form.as_div}}</div></section>{% endif %}
 <section data-panel="1" class="card" id="schedule"><header><h2>项目与赛制</h2><strong id="editingGroup" role="status"></strong></header>
@@ -29,5 +42,7 @@
 </section>{% endfor %}
 <section data-panel="2" class="card"><header><h2>核对比赛规则</h2></header><h3 id="event-summary"></h3><ul id="summary"></ul>{% if event.pk %}<label>修订备注（选填） <input name="rule_reason" value="{{rule_reason}}" maxlength="300"></label>{% endif %}{% if changes %}<table><tr><th>影响轮次</th><th>实际变更</th><th>已登记出场</th></tr>{% for label,fields,count in changes %}<tr><td>{{label}}</td><td>{{fields|join:" ／ "}}</td><td>{{count}}</td></tr>{% endfor %}</table><input type="hidden" name="accept" value="{{confirmation}}">{% endif %}</section>
 {% if group_error %}<p role="alert" class="errorlist">{{group_error}}</p>{% endif %}
-<div class="setupActions"><button type="button" id="back" class="btn">上一步</button>{% if not event.pk %}<button class="btn" name="op" value="draft">保存草稿</button>{% endif %}<button id="forward" type="button" class="btn primary">下一步</button><button id="finish" class="btn primary" name="op" value="save">{% if managed %}保存比赛设置{% elif event.pk %}保存本场资料{% else %}校验规则并完成建赛{% endif %}</button></div></form></div></main></div>
-{% load assets %}<script src="{% versioned_static 'competition/setup.js' %}"></script></body></html>
+<div class="setupActions"><button type="button" id="back" class="btn">上一步</button>{% if not event.pk %}<button class="btn" name="op" value="draft">保存草稿</button>{% endif %}<button id="forward" type="button" class="btn primary">下一步</button><button id="finish" class="btn primary" name="op" value="save">{% if managed %}保存比赛设置{% elif event.pk %}保存本场资料{% else %}校验规则并完成建赛{% endif %}</button></div></form>
+{% load assets %}<script src="{% versioned_static 'competition/setup.js' %}"></script>
+{% endif %}
+</div></main></div></body></html>

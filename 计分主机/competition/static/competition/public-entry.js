@@ -12,41 +12,86 @@
     node.hidden = false;
   }
 
-  async function follow(url, next) {
+  function receive(url) {
+    if (!window.EventSource) return Promise.resolve(null);
+    return new Promise(resolve => {
+      const stream = new EventSource(url + "events/");
+      const timer = setTimeout(() => finish(null), 12000);
+      function finish(result) {
+        clearTimeout(timer);
+        stream.close();
+        resolve(result);
+      }
+      stream.onmessage = event => finish(JSON.parse(event.data));
+      stream.onerror = () => finish(null);
+    });
+  }
+
+  function paintMotion(button, row) {
+    const info = button.closest("article").querySelector(".row-name");
+    let values = info.querySelector(".motion-values");
+    if (row.code) {
+      if (!values) {
+        values = document.createElement("small");
+        values.className = "motion-values";
+        info.append(values);
+      }
+      const dd = document.createElement("b");
+      dd.textContent = row.dd;
+      const ramp = row.right ? row.ramp + "/" + row.right : row.ramp;
+      values.replaceChildren(row.code + " ", dd, " · " + ramp + " 台");
+    } else {
+      values?.remove();
+    }
+    for (const key of ["revision", "code", "dd", "ramp", "right"]) button.dataset[key] = row[key];
+    button.disabled = unavailable || row.closed;
+    button.textContent = row.closed ? "已锁定" : row.code ? "修改" : "填写";
+    button.setAttribute("aria-label", button.textContent + button.dataset.name + "的动作");
+  }
+
+  async function follow(url, next, button) {
     if (pending.has(url)) return;
     pending.set(url, true);
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      await wait(1500);
+    let result = await receive(url);
+    for (let attempt = 0; !result && attempt < 20; attempt += 1) {
+      if (attempt) await wait(1500);
       try {
         const response = await fetch(url, {cache: "no-store"});
         if (response.status === 404) {
-          display(notice, "error", "申报入口已变更，请返回重新打开");
+          closeGate("申报入口已变更，请返回重新打开");
           return;
         }
         if (!response.ok) continue;
-        const result = await response.json();
-        display(notice, result.state, result.label);
-        if (result.state !== "pending") {
-          if (next) window.location.replace(next);
-          return;
-        }
+        const status = await response.json();
+        if (status.state !== "pending") result = status;
       } catch {
         display(notice, "pending", "云端已收 · 等待重新连接");
       }
     }
     pending.delete(url);
+    if (unavailable) return;
+    if (result) {
+      if (!button || !result.motion || String(result.motion.id) !== button.dataset.motion) {
+        window.location.replace(next);
+        return;
+      }
+      paintMotion(button, result.motion);
+      display(notice, result.state, button.dataset.name + " · " + result.label);
+      return;
+    }
+    display(notice, "pending", "等待现场接收");
     const refresh = document.createElement("a");
     refresh.className = "outline";
-    refresh.href = next || location.href;
+    refresh.href = next;
     refresh.textContent = "查看接收状态";
     notice.append(" ", refresh);
   }
 
   const motion = document.querySelector("#motion-sheet");
+  let active;
   if (motion) {
     const form = motion.querySelector("form");
     const table = read("dd-table");
-    let active;
     function updateDD() {
       const code = form.elements.code.value;
       const factor = table[code];
@@ -143,8 +188,14 @@
       event.preventDefault();
       if (unavailable) return;
       const data = new FormData(form, event.submitter);
+      const target = form.closest("#motion-sheet") ? active : null;
       const buttons = Array.from(form.querySelectorAll("button"));
       buttons.forEach(button => { button.disabled = true; });
+      if (target) {
+        target.disabled = true;
+        target.textContent = "提交中";
+      }
+      let accepted = false;
       const feedback = form.querySelector(".form-error") || notice;
       try {
         const response = await fetch(location.pathname, {method: "POST", body: data, headers: {Accept: "application/json"}});
@@ -157,13 +208,19 @@
         display(notice, result.state, result.label);
         if (result.state === "pending") {
           history.replaceState(null, "", result.next);
-          follow(result.receipt, result.next);
+          accepted = true;
+          if (target) target.textContent = "待确认";
+          follow(result.receipt, result.next, target);
         } else {
           window.location.replace(result.next);
         }
       } catch {
         display(feedback, "error", "连接中断，请重新提交");
       } finally {
+        if (target && !accepted) {
+          target.disabled = unavailable;
+          target.textContent = target.dataset.code ? "修改" : "填写";
+        }
         buttons.forEach(button => { button.disabled = unavailable; });
       }
     });

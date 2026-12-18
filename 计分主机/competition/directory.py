@@ -315,7 +315,7 @@ def change(m,request):
 def pool(request,pk,download=False,allocation=False,origin=None):
     from .assignments import roles,by_team,SLOTS,panel_role,panel_action
     from .meeting_staff import choices
-    from .workspace import NAV
+    from .workspace import NAV,meeting_round
     if not request.user.is_superuser:
         return HttpResponse(status=403)
     r=None
@@ -380,7 +380,7 @@ def pool(request,pk,download=False,allocation=False,origin=None):
             i.event_id==r.event_id and i.discipline==r.discipline and i.group==r.group for i in items))))
     people.sort(key=lambda p:(p["unit"],p["name"]))
     context=dict(nav=NAV,m=m,page="entries",tab=tab,meeting_tabs=TABS,ages=groups(m),people=people,
-                 units=sorted({p["unit"] for p in people}),options=options.values(),selection=r or origin,allocation=allocation)
+                 units=sorted({p["unit"] for p in people}),options=options.values(),selection=r or origin or meeting_round(m),allocation=allocation)
     if r:
         roster=reg.roster_for_edit(r)
         teams=[]
@@ -394,7 +394,10 @@ def pool(request,pk,download=False,allocation=False,origin=None):
                             for slot,code in slots.items():
                                 if code==i["code"]:
                                     slots[slot]=p["key"][:32]
-            teams.append(dict(number=number,members=members,owner=members[0]["owner"],slots=slots))
+            teams.append(dict(number=number,members=members,owner=members[0]["owner"],slots=slots,team_name=members[0].get("team_name",""),
+                              pending=number.startswith("待编-")))
+        if r.discipline=="AET":
+            teams.sort(key=lambda team:(team["owner"],team["team_name"]))
         context.update(teams=teams,version=roster.version,slots=SLOTS.get(r.discipline,()),
                        event=r.event,age=age_of(r.group),sex=reg.group_sex(r),
                        stages=[s for s in options.values() if s.event_id==r.event_id])

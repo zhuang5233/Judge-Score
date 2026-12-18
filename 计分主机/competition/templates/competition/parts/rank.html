@@ -11,8 +11,11 @@
 </div>
 {% if ranking_note %}<p role="alert">{{ranking_note}}</p>{% endif %}
 {% if standings %}
-{% if targets and selection.quota or targets and selection.all_advance %}
+{% if pending_publication %}
+<a class="btn" href="/?page=desk&amp;round={{selection.pk}}">返回控制台完成公布</a>
+{% elif targets and selection.quota or targets and selection.all_advance %}
 <form class="rankAdvance" method="post" action="/round/{{selection.pk}}/advance/">{% csrf_token %}
+  <input type="hidden" name="version" value="{{bulletins.0.version}}">
   <div class="rankAdvanceMain">
     <label>晋级去向<select name="target">{% for t in targets %}<option value="{{t.pk}}">{{t}}</option>{% endfor %}</select></label>
     <button class="btn primary" type="submit">生成下轮出场顺序</button>
@@ -28,17 +31,17 @@
 </form>
 {% endif %}
 <div class="tableScroll"><table class="rankTable">
-  <thead><tr><th>名次</th><th>号码／队号</th><th>选手／队伍</th><th>轮次得分</th><th>判平值</th><th>操作</th></tr></thead>
+  <thead><tr><th>名次</th><th>号码／队号</th><th>选手／队伍</th><th>轮次得分</th><th>破平值</th><th>操作</th></tr></thead>
   <tbody>{% for row in standings %}
-  <tr><td>{{row.rank|default_if_none:"—"}}</td><td>{{row.bib}}</td><td>{{row.name}}</td><td>{{row.score|default_if_none:"—"}}</td><td>{{row.tie|join:" ／ "|default:"—"}}</td>
+  <tr><td>{{row.rank|default_if_none:"—"}}</td><td>{{row.bib}}</td><td>{{row.name}}</td><td>{% if row.rank and row.score == "" %}DNF{% else %}{{row.score|default_if_none:"—"}}{% endif %}</td><td>{{row.tie|join:" ／ "|default:"—"}}</td>
   <td><details class="rankCorrection"><summary class="btn">更正</summary>
     <form action="/round/{{selection.pk}}/standings/" method="post">{% csrf_token %}
       <input type="hidden" name="version" value="{{bulletins.0.version}}">
       <input type="hidden" name="bib" value="{{row.bib}}">
       <small>公式成绩 {{row.formula_score}} · 计算名次 {{row.formula_rank}}</small>
-      <label>指定总分<input type="number" step=".01" min="0" name="score"></label>
-      <label>指定名次<input type="number" min="1" name="rank"></label>
-      <div class="rankActions"><button class="btn primary">保存并发布</button><button class="btn" name="op" value="restore">恢复公式并发布</button></div>
+      <label>指定总分<input type="number" step=".01" min="0" name="score" placeholder="留空保留原值"></label>
+      <label>指定名次<input type="number" min="1" name="rank" placeholder="留空保留原值"></label>
+      <div class="rankActions"><button class="btn primary">保存并发布</button><button class="btn" name="op" value="restore" formnovalidate>恢复公式并发布</button></div>
     </form>
   </details></td></tr>
   {% endfor %}</tbody>

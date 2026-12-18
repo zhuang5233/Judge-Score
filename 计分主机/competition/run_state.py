@@ -19,7 +19,7 @@ def current_attempt(r):
         Q(note__startswith="比赛阶段 ·")|Q(note__startswith="finish ·")).order_by("-pk").first()
     if not selection or selection.note.startswith("finish ·"):
         return None
-    return Attempt.objects.filter(pk=selection.attempt_id,round=r,status__in=CLOSED).first()
+    return Attempt.objects.filter(pk=selection.attempt_id,round=r,status__in=CLOSED).exclude(status="已公布").first()
 
 
 def publish_current(a, operator):
@@ -66,7 +66,7 @@ def control(request, pk):
     # Use the same lock order as scoring and field switching.
     list(Meeting.objects.select_for_update().order_by("pk"))
     r = get_object_or_404(Round.objects.select_for_update(), pk=pk)
-    op = request.POST.get("op","prepare")
+    op = request.POST.get("op")
     if op not in ("prepare", "start"):
         return HttpResponse("比赛阶段无效", status=400)
     if r.event.archived:
@@ -95,6 +95,8 @@ def control(request, pk):
     r.paused = False
     r.save(update_fields=["phase", "paused"])
     subject = attempts.filter(status="收分中").first()
+    if not subject:
+        subject = attempts.filter(status__in=CLOSED).exclude(status="已公布").first()
     if op == "start" and not subject:
         subject = attempts.filter(suspended_for_switch=True).first() or attempts.exclude(status__in=CLOSED).first()
         subject.status = "收分中"

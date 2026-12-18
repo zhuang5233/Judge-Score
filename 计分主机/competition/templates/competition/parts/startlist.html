@@ -1,10 +1,14 @@
 <header>
   <strong>{{selection.group}} · {{selection.name}}</strong>
-  <div class="tabs">
+  {% if start_athletes %}<div class="tabs">
     <a class="btn primary" href="/round/{{selection.pk}}/lineup/">调整名单与顺序</a>
     <a class="btn" href="/?page=start-orders&amp;round={{selection.pk}}">打印出发顺序</a>
-  </div>
+  </div>{% endif %}
 </header>
+{% if not start_athletes %}
+<p>尚未抽签或生成晋级顺序</p>
+{% else %}
 <div class="tableScroll"><table{% if multi_round %} class="multiStart"{% endif %}>
   {% include "competition/parts/start_rows.html" with discipline=selection.discipline %}
 </table></div>
+{% endif %}

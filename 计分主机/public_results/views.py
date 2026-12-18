@@ -58,7 +58,7 @@ def save_feed(code,body):
         if feed and (body["revision"]<feed.revision or body["revision"]==feed.revision and body["payload"]!=feed.payload):
             return reply({"error":"成绩版本已更新","revision":feed.revision},409)
         feed,_=Feed.objects.update_or_create(code=code,defaults={"revision":body["revision"],"payload":body["payload"]})
-    return reply({"revision":feed.revision})
+    return reply({"revision":feed.revision,"graphics":True})
 
 
 def feed_context(feed,requested):
@@ -96,6 +96,9 @@ def board(request,code):
 @require_GET
 def data(request,code):
     feed=get_object_or_404(Feed,code=code)
+    for stage in feed.payload["rounds"]:
+        for key in ("starts","qualified","overall"):
+            stage.pop(key,None)
     return reply({"revision":feed.revision,"received_at":feed.received_at.isoformat(),"payload":feed.payload})
 
 

@@ -35,6 +35,7 @@ class PrintStationTests(TestCase):
         for seat in range(1, 6):
             Scorecard.objects.create(attempt=self.attempt, seat=seat, values=["1", "4", "2"], operator=self.admin)
         freeze(self.attempt, self.admin)
+        self.r.startlist_set.create(version=1,issuer=self.admin,content={"draw":{"order":[self.attempt.bib]}})
         self.issue = f"/event/{self.event.pk}/issue/"
         self.assertEqual(self.client.post(self.issue, {"position":"竞赛秘书","name":"秘书甲"}).status_code,302)
         self.device = Device.objects.get(event=self.event, position="竞赛秘书")
@@ -70,7 +71,8 @@ class PrintStationTests(TestCase):
             self.assertEqual(response["Content-Type"],"application/pdf")
             self.assertFalse(list(Path(folder).iterdir()))
             book = ReportBook.objects.get(issuer=self.device.account)
-            self.assertContains(self.port.get(f"{self.prefix}/?page=print-books"),str(book.pk))
+            self.assertContains(self.port.get(f"{self.prefix}/?page=print-books"),'name="project"')
+            self.assertEqual(self.port.get(f"{self.prefix}/meet/{self.event.meeting_id}/book/",{"project":self.event.pk}).status_code,200)
             merged = self.port.get(f"{self.prefix}/meet/{self.event.meeting_id}/book/", {"edition":book.pk})
             self.assertEqual(merged["Content-Type"],"application/pdf")
             self.assertTrue(b"".join(merged.streaming_content).startswith(b"%PDF"))
@@ -104,3 +106,51 @@ class PrintStationTests(TestCase):
         self.client.post(self.issue, {"position":"竞赛秘书","op":"revoke"})
         with self.field:
             self.assertNotEqual(self.port.get(self.prefix+"/").status_code,200)
+
+    def test_project_book(self):
+        url=f"/meet/{self.event.meeting_id}/book/"
+        page=self.client.get('/?page=print-books&round='+str(self.r.pk))
+        self.assertContains(page,'name="project"')
+        self.assertNotContains(page,'name="edition"')
+        response=self.client.get(url,{'project':self.event.pk})
+        self.assertEqual(response.status_code,200)
+        pages=PdfReader(BytesIO(b''.join(response.streaming_content))).pages
+        self.assertEqual(len(pages),2)
+        self.assertIn("总成绩公告",pages[0].extract_text())
+        self.assertIn("打印选手",pages[1].extract_text())
+        for bad in (self.outside.event_id,self.sibling.event_id,'xx'):
+            self.assertEqual(self.client.get(url,{'project':bad}).status_code,400)
+        Attempt.objects.create(round=self.r,bib='02',sequence=2,name='未出场')
+        self.assertEqual(self.client.get(url,{'project':self.event.pk}).status_code,400)
+
+    def test_no_order_before_draw(self):
+        from .report_center import start_table
+        r=self.sibling
+        r.phase="准备"
+        r.save()
+        Attempt.objects.create(round=r,bib='02',sequence=1,name='待抽签人',code='bFF',dd=3,ramp='1')
+        url=f"/event/{r.event_id}/reports/?doc=start:{r.pk}"
+        self.assertFalse(start_table(r)['starts'])
+        self.assertEqual(self.client.post(f"/round/{r.pk}/startlist/").status_code,400)
+        self.assertEqual(self.client.get(url).status_code,400)
+        self.assertNotContains(self.client.get(f'/?page=starts&tab=order&round={r.pk}'),'待抽签人')
+        self.assertEqual(self.client.post(f'/round/{r.pk}/draw/',{'version':'0','one_click':'1'}).status_code,302)
+        self.assertEqual(self.client.get(url).status_code,200)
+        self.assertEqual(start_table(r)['starts'][0]['bib'],'02')
+
+    def test_certificate_titles(self):
+        from .certificate_layout import validate_layout
+        data=self.client.get(f'/round/{self.r.pk}/certificates/data/').json()
+        row=data['variants']['round']['person'][0]
+        self.assertEqual((row['meeting'],row['event']),('打印联调','本届个人'))
+        layout=default_layout()
+        layout['fields']=[v for v in layout['fields'] if v['key']!='meeting']
+        upgraded=validate_layout(layout)
+        self.assertFalse(next(v for v in upgraded['fields'] if v['key']=='meeting')['enabled'])
+        for v in upgraded['fields']:
+            v['enabled']=v['key'] in ('meeting','event')
+        response=self.client.post(f'/round/{self.r.pk}/certificates/print/',dict(scope='round',mode='person',
+            source=data['source'],keys=json.dumps([row['key']]),layout=json.dumps(upgraded),date_text='2026'))
+        self.assertEqual(response.status_code,200)
+        text=PdfReader(BytesIO(response.content)).pages[0].extract_text()
+        for name in ('打印联调','本届个人'):self.assertIn(name,text)

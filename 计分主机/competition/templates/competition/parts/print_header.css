@@ -2,6 +2,7 @@
 .reportHeader h1,.reportHeader h2,.reportHeader p{margin:0;padding:0}
 .reportHeader h1{font-size:20pt;line-height:1.18;font-weight:700;overflow-wrap:anywhere}
 .reportHeader h1.longTitle{font-size:16pt}
+.reportHeader .competitionTitle{font-size:14pt;line-height:1.25;font-weight:700;margin-top:4pt;overflow-wrap:anywhere}
 .reportHeader h2{font-size:13pt;line-height:1.25;margin-top:4pt}
 .reportHeader .group{font-size:11pt;line-height:1.25;font-weight:700}
 .reportHeader .place,.reportHeader .time{font-size:9pt;line-height:1.35}

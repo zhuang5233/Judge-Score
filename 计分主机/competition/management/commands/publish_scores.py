@@ -18,6 +18,7 @@ class Command(BaseCommand):
                     if not listener.execute("SELECT pg_try_advisory_lock(186861212)").fetchone()[0]:
                         return
                     listener.execute(f"LISTEN {UPDATE_CHANNEL}")
+                    listener.execute("LISTEN yiwei_venue_update")
                     while True:
                         try:
                             sync_once()

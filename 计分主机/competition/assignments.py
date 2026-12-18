@@ -10,7 +10,7 @@ SLOTS={"AES":("左","右","替补"),"AET":("1","2","3","男替补","女替补")}
 
 
 def member_bib(team,slot):
-    if slot.endswith("替补"):
+    if team.startswith("待编-") or slot.endswith("替补"):
         return ""
     return team+"-"+{"左":"1","右":"2"}.get(slot,slot)
 
@@ -32,11 +32,26 @@ def team_action(m,r,data,user):
     number=data.get("team","").strip()
     if number and number not in teams:
         raise ValueError("队号已变更")
-    if data["op"]=="renumber":
+    if data["op"] in ("renumber","number_pending"):
         first=int(data["first"])
         if not 1<=first<=999999:
             raise ValueError("请核对起始队号")
-        numbers={t:str(i) for i,t in enumerate(teams,first)}
+        order=list(teams)
+        if r.discipline=="AET":
+            order.sort(key=lambda t:(teams[t][0]["owner"],teams[t][0].get("team_name","")))
+        if data["op"]=="number_pending":
+            numbers={t:t for t in order if not t.startswith("待编-")}
+            for t in order:
+                if t in numbers:
+                    continue
+                while str(first) in teams:
+                    first+=1
+                numbers[t]=str(first)
+                first+=1
+        else:
+            numbers={t:str(i) for i,t in enumerate(order,first)}
+        if any(v.isdecimal() and int(v)>999999 for v in numbers.values()):
+            raise ValueError("请核对起始队号")
     elif data["op"]=="remove_team":
         if not number:
             raise ValueError("未指定队伍")
@@ -45,13 +60,20 @@ def team_action(m,r,data,user):
     else:
         numbers={t:t for t in teams}
         if not number:
-            number=str(next(n for n in range(1,len(teams)+2) if str(n) not in teams))
+            number='待编-'+uuid4().hex[:14] if data.get('number')=='' else str(next(n for n in range(1,len(teams)+2) if str(n) not in teams))
         value=data.get("number",number).strip() or number
-        if not value.isdecimal() or not 1<=int(value)<=999999 or (value!=number and value in teams):
+        pending = number.startswith("待编-") and value==number
+        if not pending and (not value.isdecimal() or not 1<=int(value)<=999999 or (value!=number and value in teams)):
             raise ValueError("队号重复或无效")
         numbers[number]=value
         owner=data["owner"].strip()
         prior={v.get("pool_key",v["athlete"]):v["athlete"] for v in roster.members}
+        original=teams[number][0] if number in teams else {}
+        team_name=data.get("team_name",original.get("team_name","")).strip()
+        if r.discipline=="AET":
+            from .models import OnlineEntry
+            proposals=OnlineEntry.objects.filter(event=r.event).values_list("proposals",flat=True).first()
+            reg.check_team_name(r,owner,team_name,roster.members,proposals or {},editing=number)
         teams[number]=[]
         for slot in SLOTS[r.discipline]:
             key=data.get(slot)
@@ -65,8 +87,14 @@ def team_action(m,r,data,user):
                 raise ValueError("替补性别不符")
             teams[number].append(dict(team=number,owner=owner,athlete=prior.get(key,key),pool_key=key,
                  name=p["name"],gender=p["sex"],unit=p["unit"],slot="替补" if slot.endswith("替补") else slot))
+            if r.discipline=="AET" and team_name:
+                teams[number][-1]["team_name"]=team_name
         if not teams[number]:
             raise ValueError("请选择队员")
+    save_numbered_teams(r,roster,teams,numbers,user)
+
+
+def save_numbered_teams(r,roster,teams,numbers,user):
     members=[dict(v,team=numbers[t],bib=member_bib(numbers[t],v["slot"])) for t,team in teams.items() for v in team]
     if members:
         old.validate_team(r,members)

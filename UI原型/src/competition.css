@@ -600,9 +600,17 @@ nav button:hover {
 .replayTimeline input {
   flex: 1;
   min-width: 50px;
-  height: 15px;
+  height: 28px;
+  touch-action: none;
+  cursor: ew-resize;
   accent-color: var(--deep);
   padding: 0;
+}
+@media (max-width: 700px), (pointer: coarse) {
+  .replayTimeline input {
+    height: 44px;
+    font-size: 16px;
+  }
 }
 .replayTools,
 .transport {

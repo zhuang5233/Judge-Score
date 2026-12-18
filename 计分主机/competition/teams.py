@@ -13,6 +13,10 @@ KEYS=("team","owner","slot","athlete","bib","name","gender","unit")
 def roster_for(r):
     return TeamRoster.objects.filter(event_id=r.event_id,discipline=r.discipline,group=r.group).first()
 
+def display_teams(r):
+    roster=roster_for(r) if r and r.discipline=="AET" else None
+    return {m["team"]:m["team_name"] for m in roster.members if m.get("team_name")} if roster else {}
+
 def parse_members(text,discipline):
     if len(text)>1_000_000: raise ValueError("报名表超过大小限制")
     reader=csv.reader(StringIO(text),delimiter="\t" if "\t" in text.partition("\n")[0] else ",")
@@ -34,7 +38,6 @@ def parse_members(text,discipline):
         teams[member["team"]].append(member)
     if not teams: raise ValueError("请录入至少一队")
     counts=Counter()
-    cross=Counter()
     for team,rows in teams.items():
         owner=rows[0]["owner"]
         if any(m["owner"]!=owner for m in rows): raise ValueError(f"{team} 报队单位不一致")
@@ -46,15 +49,14 @@ def parse_members(text,discipline):
             if slots!=["1","2","3"] or len(genders)!=2: raise ValueError(f"{team} 需三名正选并包含男女队员")
             if len({m["gender"] for m in reserves})!=len(reserves): raise ValueError(f"{team} 男女替补各限一名")
             if all(m["unit"]!=owner for m in active): raise ValueError(f"{team} 缺少报队单位正选")
-            if any(m["unit"]!=owner for m in rows): cross[owner]+=1
             counts[owner]+=1
         else:
             if slots!=["右","左"] or len(reserves)>1 or len({m["gender"] for m in rows})!=1:
                 raise ValueError(f"{team} 需同一性别的左右两名正选、至多一名替补")
             if any(m["unit"]!=owner for m in rows): raise ValueError(f"{team} 成员单位不一致")
             counts[owner,active[0]["gender"]]+=1
-    if any(n>2 for n in counts.values()) or any(n>1 for n in cross.values()):
-        raise ValueError("超出单位报队数或跨单位队名额")
+    if any(n>2 for n in counts.values()):
+        raise ValueError("超出单位报队数")
     return [m for rows in teams.values() for m in rows]
 
 def check_round(r,lock=False):

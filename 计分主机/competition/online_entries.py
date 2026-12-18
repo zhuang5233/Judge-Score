@@ -1,5 +1,4 @@
 """Public team access. The venue database makes every final decision."""
-import csv
 import hashlib
 import logging
 import re
@@ -8,7 +7,6 @@ from datetime import timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 from zipfile import BadZipFile
-from io import StringIO
 
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import ValidationError
@@ -169,11 +167,13 @@ def upload_candidates(request, pk):
 
 def motion_rows(stage, roster):
     owners = {}
+    team_names = {}
     if roster:
         for member in roster.members:
             if member["slot"] != "替补":
                 key = member["team"] if stage.discipline == "AES" else member["athlete"]
                 owners[key] = member["owner"]
+                team_names[key] = member.get("team_name")
     declarations = {(d.registration_id, d.jump): d for d in Declaration.objects.filter(round=stage)}
     attempts = {(a.registration_id, a.jump): a for a in Attempt.objects.filter(round=stage, registration__isnull=False)}
     rows = []
@@ -189,7 +189,7 @@ def motion_rows(stage, roster):
             else:
                 name = row.name
             rows.append(dict(id=row.pk, bib=row.bib, name=name, unit=row.unit, owner=owners.get(row.code, row.unit),
-                             jump=jump, sex=SEX.get(row.sex or registration.group_sex(stage), ""),
+                             team_name=team_names.get(row.code), jump=jump, sex=SEX.get(row.sex or registration.group_sex(stage), ""),
                              code=value.code if value else "", dd=str(value.dd) if value and value.dd is not None else "",
                              ramp=value.ramp if value else "", right=value.right_ramp if value else "",
                              revision=d.revision if d else 0,
@@ -219,7 +219,9 @@ def payload(entry, enabled):
                 data["rosters"][str(stage.pk)] = dict(
                     candidates=[{k: person[k] for k in ("id", "name", "unit", "gender", "bib")}
                                 for person in candidates(pool, stage) if not is_occupied(person, used)],
-                    members=[{k:v[k] for k in teams.KEYS} for v in roster.members] if roster else [], slots=SLOTS[stage.discipline],
+                    members=[{**{k:v[k] for k in teams.KEYS}, "team_name":v.get("team_name")}
+                             for v in roster.members] if roster else [], slots=SLOTS[stage.discipline],
+                    named_teams=stage.discipline == "AET", team_names=stage.discipline == "AET",
                     locked=bool(roster and roster.locked) or Round.objects.filter(
                         event=event, group=stage.group, discipline=stage.discipline).exclude(phase="准备").exists())
         anchor, roster = groups[key]
@@ -278,32 +280,32 @@ def team_proposal(entry, stage, unit, data):
     current = {p["id"] for p in candidates(personal_pool(entry.event), stage)}
     if any(p["id"] not in current for p in picked):
         raise ValueError("报名名单已变更，请重新选人")
-    used_numbers = {m["team"] for m in roster.members} | set(registration.entries(stage).values_list("bib", flat=True))
-    team = str(next(n for n in range(1, len(used_numbers) + 2) if str(n) not in used_numbers))
-    from .assignments import member_bib
-    members=[dict(p,team=team,owner=owner,bib=member_bib(team,p["slot"])) for p in picked]
-    combined = roster.members + members
-    if not members:
+    if not picked:
         raise ValueError("请先选择正选队员")
-    csv_file = StringIO()
-    writer = csv.writer(csv_file)
-    writer.writerow(teams.COLUMNS)
-    writer.writerows([m[k] for k in teams.KEYS] for m in members)
-    teams.parse_members(csv_file.getvalue(), stage.discipline)
-    registration.validate_members(combined, stage)
-    own = {m["team"] for m in roster.members if m["owner"] == owner
-           and m["slot"] != "替补" and (stage.discipline == "AET" or m["gender"] == members[0]["gender"])}
-    if len(own) >= 2:
-        raise ValueError("超出单位报队数")
+    if stage.discipline == "AET":
+        team_name=(data if operation=="propose" else proposal).get("team_name","").strip()
+        pending=registration.check_team_name(stage,owner,team_name,roster.members,entry.proposals,
+                                             confirming=data["proposal"] if operation=="confirm" else None)
+        reserved = {m["athlete"] for p in pending for m in p["members"]}
+        if any(p["athlete"] in reserved for p in picked):
+            raise ValueError("所选运动员已在本单位另一支待确认队伍中")
+        # The roster needs a stable grouping key before the administrator assigns bibs.
+        team = "待编-" + uuid4().hex[:14]
+        members = [dict(p, team=team, team_name=team_name, owner=owner, bib="") for p in picked]
+    else:
+        team = "待编-" + uuid4().hex[:14]
+        members = [dict(p, team=team, owner=owner, bib="") for p in picked]
+    from .meeting_athletes import validate_team
+    fields = (*teams.KEYS, "team_name") if stage.discipline == "AET" else teams.KEYS
+    combined = roster.members + [{k: m[k] for k in fields} for m in members]
+    validate_team(stage, combined)
     invites = {p["unit"]: "待确认" for p in picked if p["unit"] != owner}
-    if invites and any(m["owner"] == owner and m["unit"] != owner for m in roster.members):
-        raise ValueError("报队单位已有联合队伍")
-    if operation == "propose" and invites:
-        entry.proposals[data["id"]] = dict(stage=stage.pk, owner=owner, members=picked, invites=invites)
+    if operation == "propose" and invites and stage.discipline == "AET":
+        entry.proposals[data["id"]] = dict(stage=stage.pk, owner=owner, team_name=team_name, members=picked, invites=invites)
         return
     if operation == "confirm" and any(value != "已同意" for value in proposal["invites"].values()):
         raise ValueError("请等待各受邀单位同意")
-    registration.save_members(stage, roster, roster.members + [{k: m[k] for k in teams.KEYS} for m in members], entry.operator)
+    registration.save_members(stage, roster, combined, entry.operator)
     if operation == "confirm":
         del entry.proposals[data["proposal"]]
 
@@ -368,7 +370,7 @@ def apply(entry_id, command):
     OnlineEntryReceipt.objects.create(entry=entry, operation=command["id"], error=error)
 
 
-def sync(config, entry):
+def exchange(config, entry):
     enabled = entry.enabled and not entry.event.archived and one_discipline(entry.event)
     delivered = list(OnlineEntryReceipt.objects.filter(entry=entry, acknowledged=False).order_by("pk")[:100])
     reply = cloud_publish.call(config, f"/live/api/entry/{entry.code}/exchange/", dict(
@@ -377,10 +379,22 @@ def sync(config, entry):
     if reply.get("generation") != entry.generation:
         raise ValueError("服务器没有确认本场申报状态")
     OnlineEntryReceipt.objects.filter(pk__in=[r.pk for r in delivered]).update(acknowledged=True)
-    for command in reply["queue"]:
-        apply(entry.pk, command)
+
     OnlineEntry.objects.filter(pk=entry.pk, generation=entry.generation).update(
         acknowledged=entry.generation, synced_at=timezone.now(), error="")
+    return reply["queue"]
+
+
+def sync(config, entry):
+    for batch in range(2):
+        queue = exchange(config, entry)
+        if not queue:
+            return
+        for command in queue:
+            apply(entry.pk, command)
+        if batch == 0:
+            entry.refresh_from_db()
+
 
 
 def sync_once():
@@ -394,7 +408,7 @@ def sync_once():
         try:
             sync(config, entry)
         except (ValueError, KeyError) as exc:
-            error = "云端需升级至 v1.11.0" if str(exc) == "服务器返回 HTTP 404" else str(exc)[:240]
+            error = "云端需升级至 v1.12.0" if str(exc) == "服务器返回 HTTP 404" else str(exc)[:240]
             OnlineEntry.objects.filter(pk=entry.pk).update(error=error)
             if error != entry.error:
                 logger.warning("Public entry %s: %s", entry.pk, error)

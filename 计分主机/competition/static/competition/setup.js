@@ -174,6 +174,23 @@ function updateCounts(){
 }
 byId("preMode").onchange=byId("finalMode").onchange=updateCounts;
 byId("preCount").oninput=byId("finalCount").oninput=updateCounts;
+function fillSchedule(group,plan){
+  const prefix=group.startsWith("混合团体")?"混合团体":group.slice(0,2);
+  sex.value=prefix.slice(0,2);
+  const label=group.slice(prefix.length);
+  if(![...age.options].some(o=>o.value===label))age.add(new Option(label,label));
+  age.value=label;
+  for(const [id,value] of Object.entries(plan))byId(id).value=value ?? byId(id).defaultValue;
+  updateCounts();
+  return prefix;
+}
+function showSavedSchedule(){
+  const match=groupPlan.find(([d,g])=>d===kind.value && g.startsWith(sex.value));
+  if(!match)return;
+  const rows=ruleRows().filter(r=>field(r,"discipline").value===kind.value && field(r,"group").value===match[1]);
+  if(rows.length)fillSchedule(match[1],scheduleOf(rows));
+}
+sex.onchange=showSavedSchedule;
 function editGroup(index,matches,plan){
   const [discipline,group]=groupPlan[index];
   if(!plan.finalCount || matches.some(r=>!/^(预赛|决赛)(第\d+轮)?$/.test(field(r,"name").value))){
@@ -182,35 +199,33 @@ function editGroup(index,matches,plan){
     return;
   }
   const before=Object.fromEntries(Object.keys(plan).map(id=>[id,byId(id).value]));
-  const prefix=group.startsWith("混合团体")?"混合团体":group.slice(0,2);
-  editing={index,matches,plan,before,prefix,kind:kind.value,sex:sex.value,age:age.value};
+  editing={index,matches,plan,before,kind:kind.value,sex:sex.value,age:age.value};
   kind.value=discipline;kind.onchange();
-  sex.value=prefix.slice(0,2);
-  const label=group.slice(prefix.length);
-  if(![...age.options].some(o=>o.value===label))age.add(new Option(label,label));
-  age.value=label;
+  editing.prefix=fillSchedule(group,plan);
   kind.disabled=sex.disabled=true;
-  for(const [id,value] of Object.entries(plan))byId(id).value=value ?? byId(id).defaultValue;
   apply.textContent="应用修改";cancel.hidden=false;
   byId("editingGroup").textContent="修改 "+labels[discipline]+" · "+group;
   byId("schedule-feedback").textContent="";
   rules.inert=true;
-  updateCounts();showGroups();
+  showGroups();
   byId("schedule").scrollIntoView({block:"start"});
   byId("preCount").focus({preventScroll:true});
 }
-function finishEdit(){
+function finishEdit(cancelled=false){
   if(editing){
-    kind.value=editing.kind;kind.disabled=!!form.dataset.kind;kind.onchange();
-    sex.value=editing.sex;age.value=editing.age;age.disabled=false;
-    for(const [id,value] of Object.entries(editing.before))byId(id).value=value;
+    kind.disabled=!!form.dataset.kind;sex.disabled=kind.value==="AET";
+    if(cancelled){
+      kind.value=editing.kind;kind.onchange();
+      sex.value=editing.sex;age.value=editing.age;
+      for(const [id,value] of Object.entries(editing.before))byId(id).value=value;
+    }
     editing=null;rules.inert=false;
     apply.textContent="生成本项轮次";cancel.hidden=true;byId("editingGroup").textContent="";
     updateCounts();
   }
   byId("schedule-feedback").textContent="";showGroups();
 }
-cancel.onclick=finishEdit;
+cancel.onclick=()=>finishEdit(true);
 function roundPlan(){
   const pre=Number(byId("preCount").value),final=Number(byId("finalCount").value);
   const preQuota=Number(byId("preQuota").value),finalQuota=Number(byId("finalQuota").value);
@@ -329,6 +344,9 @@ if(form.dataset.kind){
   if(form.dataset.method==="best")byId("preMode").value="best";
   const measures=form.querySelector('[data-prefix="measures"]');
   if(measures)measures.style.display="none";
+  const firstSex=groupPlan[0]?.[1].slice(0,2);
+  if([...sex.options].some(o=>o.value===firstSex))sex.value=firstSex;
+  showSavedSchedule();
 }
 updateCounts();showGroups();
 const invalid=form.querySelector("[data-panel] .errorlist");

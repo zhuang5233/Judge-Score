@@ -1,22 +1,36 @@
 <section class="card">
-  <header><strong>汇编成绩册</strong></header>
   {% if print_books %}
-    <form class="meetingBook" action="{{request.terminal_prefix}}/meet/{{selection.event.meeting_id}}/book/" target="_blank" id="printBookForm">
-      {% for event,versions in print_books %}
-      <label>{{event.title}} <select name="edition">
-        <option value="">不纳入</option>
-        {% for v in versions %}<option value="{{v.pk}}">v{{v.version}} · {{v.created|date:"m-d H:i"}}</option>{% endfor %}
-      </select></label>
-      {% endfor %}
-      <button class="btn primary">生成 PDF</button>
-    </form>
-    <script>
-    document.getElementById("printBookForm").addEventListener("submit",event=>{
-      const chosen=[...event.target.elements].some(input=>input.name==="edition" && input.value);
-      if(!chosen){event.preventDefault();FormFeedback.show("请选择至少一场比赛的报表。",event.submitter)}
-    });
-    </script>
-  {% else %}
-    <p>暂无可汇编的赛事报表。请先在打印菜单导出各场 PDF。</p>
-  {% endif %}
+  <form action="{{request.terminal_prefix}}/meet/{{selection.event.meeting_id}}/book/" target="_blank" id="printBookForm">
+    <header><strong>{{selection.event.meeting.title}}</strong></header>
+    {% for event,items in print_books %}
+    <label class="bookProject">
+      <input type="checkbox" name="project" value="{{event.pk}}" {% if not items %}disabled{% endif %}>
+      <span><strong>{{event.title}}</strong><small>{% for item in items %}{{item.label}}{% if not forloop.last %}　 /　 {% endif %}{% empty %}暂无已完整公布的成绩{% endfor %}</small></span>
+    </label>
+    {% endfor %}
+    <button class="btn primary" disabled>生成成绩册 PDF</button>
+  </form>
+  <style>
+    #printBookForm{display:grid;gap:0;width:100%;min-width:0}
+    .bookProject{display:flex;gap:14px;align-items:center;padding:14px 8px;min-height:48px;border-bottom:1px solid #dce2ed;cursor:pointer;overflow-wrap:anywhere}
+    .bookProject input{width:24px;height:24px;flex:none;accent-color:#00249c}
+    .bookProject small{display:block;color:#506078;line-height:1.65;margin-top:4px}
+    .bookProject:has(:checked){background:#edf4ff;color:#00249c}
+    .bookProject:has(:disabled){color:#64748b;cursor:default}
+    #printBookForm button{justify-self:end;margin-top:16px;min-height:44px}
+    @media(prefers-reduced-motion:no-preference){.bookProject{animation:bookIn .16s ease-out}#printBookForm button{transition:transform .12s,opacity .12s}#printBookForm button:active{transform:scale(.98)}}
+    @keyframes bookIn{from{opacity:0;transform:translateY(3px)}}
+  </style>
+  <script>
+    const bookForm=document.getElementById("printBookForm");
+    function updateBook(){
+      const count=bookForm.querySelectorAll("input:checked").length;
+      const button=bookForm.querySelector("button");
+      button.disabled=!count;
+      button.textContent=count?"生成成绩册 PDF（"+count+" 项）":"生成成绩册 PDF";
+    }
+    bookForm.addEventListener("change",updateBook);
+    window.addEventListener("pageshow",updateBook);
+  </script>
+  {% else %}<p>请先选择本届赛事的比赛项目。</p>{% endif %}
 </section>

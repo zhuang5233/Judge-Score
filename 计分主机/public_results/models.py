@@ -2,6 +2,9 @@ from django.db import models
 
 
 class Feed(models.Model):
+    graphics_key=models.CharField(max_length=64,blank=True,null=True)
+    cue=models.JSONField(null=True)
+    graphics_units=models.JSONField(null=True)
     code=models.CharField(max_length=12,unique=True)
     revision=models.PositiveBigIntegerField()
     payload=models.JSONField()

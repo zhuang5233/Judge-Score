@@ -15,7 +15,7 @@ def records(data,standings,members=None):
         identity=max(rows,key=lambda row:(row['jump'],row['sequence']))
         common=dict(rank=str(ranked['rank']),score=format(Decimal(str(ranked['score'])),'.2f'),time=data['date'],event=data['event'],discipline=KINDS[discipline],group=data['group'])
         key=[discipline,data['group'],data['phase'],bib]
-        owner={m['owner'] for m in members if m['team']==bib}
+        owner={m.get('team_name') or m['owner'] for m in members if m['team']==bib}
         unit=next(iter(owner)) if discipline=='AET' and len(owner)==1 else identity['unit']
         record=dict(common,key=json.dumps(key,ensure_ascii=False),name=ranked['name'] if discipline=='AET' else identity['name'],unit=unit,bib=bib)
         unit_records.append(record)

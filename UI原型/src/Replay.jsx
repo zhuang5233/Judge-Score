@@ -82,9 +82,10 @@ function replayTarget(record) {
     ? [athlete.split("号 ")[0] + " 号", member].filter(Boolean).join(" · ")
     : record.label;
 }
-function Screen({ event, data, online, viewer = false }) {
+function Screen({ event, data, online, viewer = false, preview = null }) {
   const video = useRef(null),
     box = useRef(null),
+    pendingSeek = useRef(false),
     latest = useRef(null);
   const [blocked, block] = useState(false),
     [mediaError, fail] = useState(false);
@@ -102,19 +103,23 @@ function Screen({ event, data, online, viewer = false }) {
       el.pause();
       return;
     }
-    const t =
-      p.position +
-      (p.running ? ((performance.now() - time) * p.rate) / 1000 : 0);
-    const target = p.loop ? t % duration : Math.min(t, duration);
-    if (Math.abs(el.currentTime - target) > (p.running ? 0.2 : 0.05))
+    const running = p.running && preview === null;
+    if (!running) el.pause();
+    // Finish decoding the current seek before moving to the newest requested frame.
+    pendingSeek.current = el.seeking;
+    if (el.seeking) return;
+    const t = running
+      ? p.position + ((performance.now() - time) * p.rate) / 1000
+      : preview ?? p.position;
+    const target = running && p.loop ? t % duration : Math.min(t, duration, el.duration);
+    if (Math.abs(el.currentTime - target) > (running ? 0.2 : 0.0005))
       el.currentTime = target;
     el.playbackRate = p.rate;
     el.loop = p.loop;
-    if (p.running && el.paused && !el.ended)
+    if (running && el.paused && !el.ended)
       el.play()
         .then(() => block(false))
-        .catch(() => block(true));
-    if (!p.running && !el.paused) el.pause();
+        .catch((error) => { if (error.name !== "AbortError") block(true); });
   }
   useEffect(() => {
     latest.current = clip
@@ -126,7 +131,7 @@ function Screen({ event, data, online, viewer = false }) {
         }
       : null;
     sync();
-  }, [data, online, clip]);
+  }, [data, online, clip, preview]);
   return (
     <div className="replayScreen" ref={box}>
       {clip ? (
@@ -139,6 +144,7 @@ function Screen({ event, data, online, viewer = false }) {
           preload="auto"
           onCanPlay={sync}
           onLoadedMetadata={sync}
+          onSeeked={() => { if (pendingSeek.current) sync(); }}
           onError={() => fail(true)}
         />
       ) : (
@@ -217,6 +223,7 @@ export async function replayCommand(event, op, extra = {}) {
     body: JSON.stringify({ op, ...extra }),
   });
   if (!res.ok) throw Error((await res.json()).error || "回放操作失败");
+  if (op === "seek") return res.json();
 }
 export function ReplayPanel({ meta, archived, feed, obs=false }) {
   const { event, attempt } = meta,
@@ -235,7 +242,7 @@ export function ReplayPanel({ meta, archived, feed, obs=false }) {
     [source, sourceTo] = useState("device"),
     [device, setDevice] = useState(""),
     [rtsp, setRtsp] = useState(""),
-    [scrub, seekTo] = useState(null),
+    [preview, seekTo] = useState(null),
     [playerOpen, setPlayerOpen] = useState(
       () => obs || !window.matchMedia?.("(max-width: 1029px)").matches,
     );
@@ -247,6 +254,7 @@ export function ReplayPanel({ meta, archived, feed, obs=false }) {
     return () => query.removeEventListener("change", resize);
   }, []);
   const pick = useRef(null),
+    drag = useRef(null),
     lock = useRef(false),
     active = useRef(true);
   useEffect(() => {
@@ -258,18 +266,82 @@ export function ReplayPanel({ meta, archived, feed, obs=false }) {
   const rec = data?.recording,
     play = data?.play,
     clip = data?.clips.find((c) => c.id === play.id);
+  // A command reply can arrive before the matching playback event.
+  const scrub = preview && preview.id === clip?.id && data.now < preview.until
+    ? preview.value : null;
   const clips = (data?.clips || []).filter(
     (c) => scope === "本场" || c.attempt === attempt,
   );
   const disabled = !online || !master || busy,
     noTransport = disabled || !clip;
+  useEffect(() => {
+    seekTo(null);
+    return () => {
+      clearTimeout(drag.current?.timer);
+      drag.current = null;
+    };
+  }, [event, clip?.id, online, liveMode]);
+  // One in-flight command, one pending position. Never replay a backlog after release.
+  async function flushDrag(session) {
+    if (drag.current !== session || session.sending) return;
+    session.sending = true;
+    try {
+      if (session.pause) {
+        await replayCommand(event, "pause", { id: session.id });
+        session.pause = false;
+      }
+      while (drag.current === session && session.sent !== session.value) {
+        const value = session.value;
+        const result = await replayCommand(event, "seek", { id: session.id, value });
+        session.sent = value;
+        session.confirmed = { id: session.id, value, until: result.now };
+        if (!session.ended) break;
+      }
+    } catch (error) {
+      if (drag.current !== session) return;
+      say(error.message);
+      session.confirmed = null;
+      session.ended = true;
+    } finally {
+      session.sending = false;
+    }
+    if (drag.current !== session) return;
+    if (session.ended) {
+      drag.current = null;
+      seekTo(session.confirmed);
+    } else {
+      session.timer = setTimeout(() => {
+        session.timer = null;
+        if (session.sent !== session.value) flushDrag(session);
+      }, 50);
+    }
+  }
+  function scrubTo(value, ended = false) {
+    if (!clip || disabled) return;
+    if (!drag.current) {
+      say("");
+      drag.current = { id: clip.id, pause: play.running };
+    }
+    const session = drag.current;
+    session.value = value;
+    session.ended = ended;
+    seekTo({ id: session.id, value, until: Infinity });
+    if (ended) {
+      clearTimeout(session.timer);
+      session.timer = null;
+    }
+    if (ended || !session.timer) flushDrag(session);
+  }
+  function finishDrag() {
+    if (drag.current && !drag.current.ended) scrubTo(drag.current.value, true);
+  }
   const watch = new URL(location.href);
   watch.search = "";
   watch.hash = "";
   watch.searchParams.set("replayView", event);
   if (!obs && addresses[0]) watch.hostname = addresses[0];
   async function action(fn) {
-    if (lock.current) return;
+    if (lock.current || drag.current) return;
     lock.current = true;
     work(true);
     say("");
@@ -333,22 +405,26 @@ export function ReplayPanel({ meta, archived, feed, obs=false }) {
           <button type="button" aria-pressed={liveMode} disabled={disabled} onClick={()=>send("live")}>{liveMode ? "现场机位" : "返回实时（全席）"}</button>
           <button type="button" aria-pressed={!liveMode} onClick={()=>setMode("replay")}>录像回放</button>
         </div>}
-        {liveMode?<ObsMonitor status={obsStatus}/>:<><Screen event={event} data={data} online={online} />
+        {liveMode?<ObsMonitor status={obsStatus}/>:<><Screen event={event} data={data} online={online} preview={scrub} />
         <div className="replayTimeline">
           <span>{clock(scrub ?? play?.position)}</span>
           <input
             aria-label="回放进度"
             type="range"
             min="0"
-            step=".05"
+            step=".001"
             max={clip?.duration || 1}
             value={scrub ?? play?.position ?? 0}
             disabled={noTransport}
-            onChange={(e) => seekTo(+e.target.value)}
-            onPointerUp={(e) => {
-              send("seek", { value: +e.currentTarget.value });
-              seekTo(null);
+            onPointerDown={(e) => {
+              if (e.button !== 0 || !e.isPrimary) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              scrubTo(e.currentTarget.valueAsNumber);
             }}
+            onChange={(e) => scrubTo(e.currentTarget.valueAsNumber, !drag.current || drag.current.ended)}
+            onPointerUp={finishDrag}
+            onPointerCancel={finishDrag}
+            onLostPointerCapture={finishDrag}
             onKeyDown={(e) => {
               const t = Number(e.currentTarget.value),
                 end = clip?.duration || 0;
@@ -362,13 +438,10 @@ export function ReplayPanel({ meta, archived, feed, obs=false }) {
               };
               if (Object.hasOwn(keys, e.key)) {
                 e.preventDefault();
-                send("seek", {
-                  value: Math.max(0, Math.min(end, keys[e.key])),
-                });
-                seekTo(null);
+                scrubTo(Math.max(0, Math.min(end, keys[e.key])), true);
               }
             }}
-            onBlur={() => seekTo(null)}
+            onBlur={finishDrag}
           />
           <span>{clock(clip?.duration)}</span>
         </div>

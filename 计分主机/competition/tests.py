@@ -123,9 +123,10 @@ class DeliveryTests(TestCase):
 
     def test_stage_order_and_status_revision(self):
         from .models import Bulletin, StartList
+        self.assertEqual(self.client.post(f"/round/{self.r.pk}/draw/",{"version":0}).status_code,302)
         path=f"/round/{self.r.pk}/startlist/"
         self.assertEqual(self.client.post(path).status_code,302)
-        first=StartList.objects.get()
+        first=StartList.objects.latest("version")
         self.a.code="bFF"
         self.a.save()
         self.client.post(path)
@@ -411,6 +412,7 @@ class DeliveryTests(TestCase):
         from pypdf import PdfReader
         from io import BytesIO
         address=f"/event/{self.e.pk}/book/"
+        self.assertEqual(self.client.post(f"/round/{self.r.pk}/draw/",{"version":0}).status_code,302)
         self.assertEqual(self.client.post(address).status_code,409)
         self.assertEqual(self.client.post(f"/round/{self.r.pk}/startlist/").status_code,302)
         for op in ("activate","DNS","publish_next"):

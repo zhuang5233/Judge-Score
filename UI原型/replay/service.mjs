@@ -150,7 +150,7 @@ export function replayService({
   function emit(s) {
     for (const fn of s.listeners) fn();
   }
-  async function finish(s, id, meta, file, created, destination) {
+  async function finish(s, id, meta, file, created, {destination, autoplay=false}={}) {
     destination ??= await selectedFolder(s.folder);
     const { stdout } = await run("ffprobe", [
       "-v",
@@ -185,6 +185,7 @@ export function replayService({
         s.notice = "本跳可回放。所选文件夹写入失败，录像已保存在主机赛事目录：" + filename;
       }
     }
+    if (autoplay) s.play = { ...freshPlay(), id, running: true, rate: 0.5 };
     emit(s);
     return clip;
   }
@@ -253,7 +254,9 @@ export function replayService({
       child.once("close", async () => {
         clearTimeout(timeout);
         try {
-          const saved = await finish(s, id, meta, file, rec.since, rec.destination);
+          const saved = await finish(s, id, meta, file, rec.since, {
+            destination: rec.destination, autoplay: rec.status === "正在保存",
+          });
           if(program && rec.status !== "正在保存")
             s.notice = "节目流中断，已保留收到的 " + saved.duration.toFixed(1) + " 秒 · " + meta.label;
         } catch {
@@ -495,8 +498,7 @@ export function replayService({
           const id=randomUUID(),file=path.join(s.folder,id+".part.mp4"),created=stamp();
           try{
             await obsClip(s.folder,x.op==="obs-replay"?{...x,op:"obs-save"}:x,file);
-            const clip=await finish(s,id,meta,file,created);
-            if(x.op==="obs-replay")command(s,{op:"replay",id:clip.id});
+            await finish(s,id,meta,file,created,{autoplay:x.op!=="obs-extract"});
           }finally{await fs.rm(file,{force:true})}
         }else if (x.op === "start") {
           const meta = identity(x.meta);

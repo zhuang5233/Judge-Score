@@ -35,7 +35,9 @@ base = 'http://127.0.0.1:18690'
 checks = [
     (Request(base + '/live/api/check/', data=b'{}',
              headers={'Authorization': 'Bearer ' + os.environ['YIWEI_INGEST_TOKEN']}), 'ok'),
-    (Request(base + '/live/api/entry/'), 'entries'),
+    (Request(base + '/live/api/entry/'), 'graphics_units'),
+    (Request(base + '/live/api/entry/'), 'mixed_unit_teams'),
+    (Request(base + '/live/api/entry/'), 'named_teams'),
 ]
 for _ in range(30):
     try:
@@ -44,6 +46,15 @@ for _ in range(30):
                 result = json.load(response)
                 if result.get('service') != 'yiwei-public-1' or result.get(key) is not True:
                     raise ValueError('服务应答不匹配')
+        font = Request(base + '/live/static/competition/graphics-fonts/SourceHanSansCN-VF.woff2', method='HEAD')
+        with urlopen(font, timeout=3) as response:
+            if response.headers.get_content_type() != 'font/woff2':
+                raise ValueError('导播字体检查失败')
+        stream = Request(base + '/live/api/entry/events/',
+                         headers={'Authorization': 'Bearer ' + os.environ['YIWEI_INGEST_TOKEN']})
+        with urlopen(stream, timeout=3) as response:
+            if response.headers.get_content_type() != 'text/event-stream' or not response.readline().startswith((b':', b'data:')):
+                raise ValueError('申报 SSE 连接失败')
         break
     except (URLError, OSError, ValueError):
         time.sleep(.25)
@@ -63,6 +74,14 @@ rollback() {
   exit 1
 }
 
+# Limit draining of long-lived streams, including on the first upgrade from an older unit.
+install -d -m 755 /etc/systemd/system/yiwei-public.service.d
+cat >/etc/systemd/system/yiwei-public.service.d/entry-sse.conf <<'UNIT'
+[Service]
+Environment=UVICORN_TIMEOUT_GRACEFUL_SHUTDOWN=4
+TimeoutStopSec=15
+UNIT
+systemctl daemon-reload
 systemctl stop yiwei-public
 trap rollback ERR
 "$python" - "$backup/scores.sqlite3" <<'PY'
@@ -86,4 +105,4 @@ mv "$stage" "$app"
 systemctl start yiwei-public
 check_service
 trap - ERR
-echo '公网成绩与申报服务已更新，两项连接检查均通过。'
+echo '公网成绩与申报服务 v1.14.3 已更新，混团按队名报名、导播和申报 SSE 检查通过。'

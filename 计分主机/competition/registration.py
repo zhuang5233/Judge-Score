@@ -151,6 +151,34 @@ def validate_members(members, r):
         if owners.setdefault(m["team"],m["owner"]) != m["owner"]: raise ValueError(f'{m["team"]} 队的报队单位不一致')
 
 
+def check_team_name(stage, owner, name, members, proposals, *, editing=None, confirming=None):
+    from .models import TeamRoster
+    if not name or len(name)>100 or not name.isprintable():
+        raise ValueError("请填写参赛队名，最多 100 字")
+    names=set()
+    entered=set()
+    def reserve(label):
+        if label:
+            names.add(label.strip().casefold())
+    for m in members:
+        if m["team"]==editing:continue
+        reserve(m.get("team_name") or m["owner"])
+        if m["owner"]==owner:entered.add(m["team"])
+    for other in TeamRoster.objects.filter(event=stage.event,discipline="AET").exclude(group=stage.group):
+        for m in other.members:reserve(m.get("team_name") or m["owner"])
+    stages=set(Round.objects.filter(event=stage.event,group=stage.group,discipline="AET").values_list("pk",flat=True))
+    pending=[]
+    for key,proposal in proposals.items():
+        if key==confirming or "已拒绝" in proposal["invites"].values():continue
+        reserve(proposal.get("team_name") or proposal["owner"])
+        if proposal["stage"] in stages and proposal["owner"]==owner:pending.append(proposal)
+    if name.casefold() in names:
+        raise ValueError("本场参赛队名重复，请更换名称")
+    if len(entered)+len(pending)>=2:
+        raise ValueError("本单位已报满两队")
+    return pending
+
+
 def team_units(members, r):
     by_team = {}
     for m in members:
@@ -160,7 +188,7 @@ def team_units(members, r):
         if r.discipline == "AES":
             if "左" in slots and "右" in slots:
                 left, right = slots["左"], slots["右"]
-                units[team] = dict(name=left["name"]+"、"+right["name"], bib=team, unit=left["owner"], sex=left["gender"])
+                units[team] = dict(name=left["name"]+"、"+right["name"], bib="" if team.startswith("待编-") else team, unit=left["owner"], sex=left["gender"])
         else:
             for m in slots.values():
                 units[m["athlete"]] = dict(name=m["name"], bib=m["bib"], unit=m["unit"], sex=m["gender"])

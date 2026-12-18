@@ -53,6 +53,42 @@ class CloudPublishingTests(TestCase):
         self.assertGreater(new['version'],value['version'])
         self.assertNotIn('cards',json.dumps(new))
 
+    def test_overall_results_preserve_event_metadata(self):
+        from .models import Bulletin
+        rank=dict(bib=self.a.bib,name=self.a.name,score="72.00",rank=1)
+        row=dict(id=self.a.pk,sequence=1,bib=self.a.bib,name=self.a.name,unit=self.a.unit,
+                 team="",member=None,code=self.a.code,dd="3",ramp="2",jump=1,outcome="已确认",score="72.00")
+        Bulletin.objects.create(round=self.round,version=1,issuer=self.admin,
+            content=dict(rows=[row],standings=[rank],overall=[dict(rank,phase=self.round.name)],published_id=self.a.pk))
+        data=snapshot(self.feed,True)
+        self.assertEqual(data["venue"],self.event.venue)
+        self.assertEqual(data["rounds"][0]["overall"],[dict(rank,unit=self.a.unit)])
+
+    def test_broken_snapshot_does_not_block_other_feeds(self):
+        second=PublicFeed.objects.create(event=self.event,enabled=True)
+        def fail_if_first(pk,config):
+            if pk==self.feed.pk:
+                raise AttributeError("venue")
+        with patch("competition.cloud_publish.sync_feed",side_effect=fail_if_first) as send:
+            with self.assertLogs("competition.cloud_publish",level="ERROR"):
+                sync_once()
+        self.assertEqual(send.call_count,2)
+        self.assertIn(second.pk,[call.args[0] for call in send.call_args_list])
+        self.feed.refresh_from_db()
+        self.assertTrue(self.feed.error)
+        self.assertEqual(self.feed.acknowledged,0)
+
+    def test_graphics_start_order_excludes_private_data(self):
+        self.score()
+        value=snapshot(self.feed,True)
+        stage=value["rounds"][0]
+        self.assertEqual([r["id"] for r in stage["starts"]],[self.a.pk,self.b.pk])
+        self.assertEqual(stage["overall"],[])
+        self.assertEqual(stage["qualified"],[])
+        self.assertNotIn("cards",json.dumps(value))
+        stage["starts"][0]["score"]=123
+        with self.assertRaises(ValueError):validate(value)
+
     def test_payload_rejects_added_or_nested_private_fields(self):
         value=snapshot(self.feed);value['rounds'][0]['cards']=[1]
         with self.assertRaises(ValueError):validate(value)

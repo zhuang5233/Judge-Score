@@ -53,6 +53,32 @@ class ScheduleEditTests(TestCase):
                           "group_plan":'[["AE","男子'+age+'"]]'})
         return self.client.post(self.url,self.data)
 
+    def test_archived_group_edit_requires_reopening(self):
+        from .setup import version
+        meeting=self.event.meeting
+        meeting.age_groups=["U14"]
+        meeting.athletes={"A":{"age":"U14"}}
+        meeting.save()
+        self.event.archived=True
+        self.event.save(update_fields=["archived"])
+        self.data["revision"]=version(self.event)
+        self.assertContains(self.change_age("U14"),"取消归档",status_code=409)
+        self.assertEqual(self.event.round_set.filter(group="男子").count(),2)
+        self.entry.refresh_from_db()
+        self.assertEqual(self.entry.group,"男子")
+        page=self.client.get(self.url)
+        self.assertContains(page,"取消归档并编辑")
+        self.assertNotContains(page,'id="builder"')
+        self.event.refresh_from_db()
+        self.assertTrue(self.event.archived)
+        result=self.client.post(f"/library/{self.event.pk}/archive/",{"mode":"open","source":"setup"})
+        self.assertRedirects(result,self.url)
+        self.data["revision"]=self.client.get(self.url).context["revision"]
+        self.assertEqual(self.change_age("U14").status_code,302)
+        self.assertEqual(self.event.round_set.filter(group="男子U14").count(),2)
+        self.entry.refresh_from_db()
+        self.assertEqual(self.entry.group,"男子U14")
+
     def test_no_age_to_named_and_back_with_entries(self):
         meeting=self.event.meeting
         meeting.age_groups=["U14"]
@@ -103,3 +129,24 @@ class ScheduleEditTests(TestCase):
         roster.refresh_from_db()
         self.assertEqual(roster.group,"混合青年")
         self.assertEqual(TeamDeclarationAccess.objects.get(token=link.token).group,"混合青年")
+
+    def test_correct_age_only_after_publication_preserves_live_state(self):
+        from .models import Bulletin
+        meeting=self.event.meeting
+        meeting.age_groups=["U19"]
+        meeting.athletes={"A":{"age":"U19"}}
+        meeting.save()
+        self.pre.phase="开始"
+        self.pre.save()
+        bulletin=Bulletin.objects.create(round=self.pre,version=1,content={"group":"男子"},
+                                         issuer=get_user_model().objects.get(username="scheduler"))
+        self.data["revision"]=self.client.get(self.url).context["revision"]
+        self.assertEqual(self.change_age("U19").status_code,302)
+        self.pre.refresh_from_db()
+        self.entry.refresh_from_db()
+        bulletin.refresh_from_db()
+        self.assertEqual((self.pre.group,self.entry.group,self.pre.phase,self.pre.paused),("男子U19","男子U19","开始",False))
+        self.assertEqual(bulletin.content,{"group":"男子"})
+        self.data["revision"]=self.client.get(self.url).context["revision"]
+        self.data["rules-0-jumps"]=3
+        self.assertContains(self.change_age(""),"已开赛")

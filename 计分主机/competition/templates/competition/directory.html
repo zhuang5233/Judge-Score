@@ -35,15 +35,16 @@
 <div class="poolLine"><button type="button" id="newTeam" class="btn primary">添加{% if selection.discipline == "AES" %}组合{% else %}队伍{% endif %}</button>
 <form class="poolLine" method="post">{% include 'competition/parts/pool_fields.html' %}<label>起始号 <input type="number" name="first" value="1" min="1" max="999999" required></label><button class="btn" name="op" value="renumber">编排{% if selection.discipline == "AES" %}组合号{% else %}队号{% endif %}</button></form></div>
 {% for team in teams %}<section class="teamLine">
-<strong>{{team.number}}　{{team.owner}}</strong>
-<div>{% for p in team.members %}<div><b>{{p.bib|default:"替补"}}</b> {{p.name}}　{{p.unit}}　{{p.slot}}</div>{% endfor %}</div>
+<strong>{{team.team_name|default:team.owner}}　{% if team.pending %}待编号码布{% else %}{{team.number}} 号{% endif %}</strong>
+<div>{% for p in team.members %}<div><b>{% if p.slot == "替补" %}替补{% else %}{{p.bib|default:"—"}}{% endif %}</b> {{p.name}}　{{p.unit}}　{{p.slot}}</div>{% endfor %}</div>
 <form class="poolLine" method="post">{% include 'competition/parts/pool_fields.html' %}<input type="hidden" name="team" value="{{team.number}}">
-<button class="btn" type="button" data-edit-team="{{forloop.counter0}}">调整成员</button><button name="op" value="remove_team" class="quietDanger" data-confirm="移出整队及对应待发记录？">移出本项</button></form>
+<button class="btn" type="button" data-edit-team="{{forloop.counter0}}">{% if selection.discipline == "AET" %}编队号与成员{% else %}调整成员{% endif %}</button><button name="op" value="remove_team" class="quietDanger" data-confirm="移出整队及对应待发记录？">移出本项</button></form>
 </section>{% empty %}<p>暂无组队报名</p>{% endfor %}
 {{teams|json_script:"teamData"}}
 <dialog id="teamEdit"><form method="post">{% include 'competition/parts/pool_fields.html' %}<h2>{{selection.group}}</h2><input type="hidden" name="team">
 <label>报队单位<select name="owner" required><option value="">选择单位</option>{% for unit in units %}<option>{{unit}}</option>{% endfor %}</select></label>
-<label>{% if selection.discipline == "AES" %}组合号{% else %}队号{% endif %}<input name="number" type="number" min="1" max="999999" placeholder="自动编排"></label>
+{% if selection.discipline == "AET" %}<label>参赛队名称<input name="team_name" required maxlength="100" placeholder="例如吉林长春联队"></label>{% endif %}
+<label>{% if selection.discipline == "AES" %}组合号{% else %}队号{% endif %}<input name="number" type="number" min="1" max="999999" placeholder="抽签后生成"></label>
 {% for slot in slots %}<label>{{slot}}<select name="{{slot}}" data-slot {% if '替补' not in slot %}required{% endif %}><option value="">选择运动员</option>
 {% for p in people %}{% if not age or age == p.age %}{% if not sex or sex == p.sex %}<option value="{{p.uid}}" data-unit="{{p.unit}}" data-used="{{p.joined|yesno:'1,0'}}">{{p.name}} · {{p.unit}} · {{p.sex}} {{p.age}}</option>{% endif %}{% endif %}{% endfor %}</select></label>{% endfor %}
 <footer><button type="button" data-close>取消</button><button class="btn primary" name="op" value="team">保存</button></footer></form></dialog>

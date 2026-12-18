@@ -6,4 +6,10 @@
 <div class="cloudPublish"><span>{{selection.event.meeting.title|default:selection.event.title}}</span><form method="post" action="/event/{{selection.event_id}}/public-feed/">{% csrf_token %}<input type="hidden" name="round" value="{{selection.pk}}"><button class="btn {% if not public_feed.enabled %}primary{% endif %}" name="op" value="{% if public_feed.enabled %}stop{% else %}start{% endif %}"{% if not cloud.endpoint %} disabled{% endif %}>{% if public_feed.enabled %}停止发布{% else %}开启发布{% endif %}</button></form></div>
 <div class="cloudReceipt"><span id="cloudVersion">云端已确认 {{public_feed.acknowledged|default:0}} ／ 本机 {{public_feed.revision|default:0}}</span><span id="cloudTime">最后同步 {% if public_feed.synced_at %}{{public_feed.synced_at|date:"m-d H:i:s"}}{% else %}—{% endif %}</span></div><p id="cloudError" class="cloudError">{% if public_feed.error %}{{public_feed.error}}{% elif cloud.error %}{{cloud.error}}{% endif %}</p>
 <div id="publicEntry" data-url="{{public_url}}">{% include "competition/parts/cloud_entry.html" %}</div>
+<div id="gfx" hidden>
+<div class="cloudPublish"><strong>转播字幕</strong><div class="cloudLinks">
+<button type="button" class="btn primary" data-gfx="start">开启字幕</button>
+<button type="button" class="btn" data-gfx="rotate" hidden>重新生成</button>
+<button type="button" class="btn" data-gfx="stop" hidden>关闭字幕</button></div></div>
+<div id="gfxLinks"></div><p id="gfxError" role="status"></p></div>
 </section><script src="{% versioned_static 'competition/vendor/qrcode.min.js' %}" defer></script><script src="{% versioned_static 'competition/cloud-devices.js' %}" defer></script>

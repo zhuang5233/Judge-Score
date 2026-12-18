@@ -33,6 +33,7 @@ urlpatterns=[
     path("event/<int:pk>/online-entry/",online_entries.configure),
     path("round/<int:pk>/online-candidates/",online_entries.upload_candidates),
     path("round/<int:pk>/online-candidates/template/",athletes.template,{"candidate":True}),
+    path("event/<int:pk>/graphics/",cloud_publish.graphics),
     path("cloud/configure/",cloud_publish.configure),path("cloud/check/",cloud_publish.check),
     path("event/<int:pk>/public-feed/",cloud_publish.toggle),path("event/<int:pk>/public-feed/status/",cloud_publish.state),
     path("", include("competition.print_urls")),

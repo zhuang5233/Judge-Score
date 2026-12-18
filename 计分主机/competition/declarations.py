@@ -208,6 +208,14 @@ def assign(request,pk):
         return value
     if r.discipline!="AE":
         team_roster=roster_for_edit(r)
+        if any(m["team"].startswith("待编-") for m in team_roster.members):
+            from .assignments import team_action
+            try:
+                with transaction.atomic():
+                    team_action(r.event.meeting,r,dict(op="number_pending",first=n),request.user)
+            except ValueError as exc:
+                return HttpResponse(str(exc),status=400)
+            return roster_page(r)
         for m in team_roster.members:
             bib=m["bib"]
             used.add(str(int(bib)) if bib and bib.isascii() and bib.isdigit() else bib)

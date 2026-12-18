@@ -60,7 +60,7 @@
     {% for row in rows %}
     <article class="member motion-row">
       <span class="bib">{{ row.bib|default:"—" }}</span>
-      <div class="row-name"><strong>{{ row.name }}</strong><small>{{ row.unit }}</small>
+      <div class="row-name"><strong>{{ row.name }}</strong><small>{{ row.unit }}{% if named_teams %}{% if row.team_name and row.team_name != row.unit %} · {{ row.team_name }}{% endif %}{% elif row.unit_team %} · {% if row.team_name %}{{ row.team_name }}{% elif row.owner != row.unit %}{{ row.owner }}{% endif %}{% if row.unit_team == "1" %}一队{% else %}二队{% endif %}{% endif %}</small>
         {% if row.code %}<small class="motion-values">{{ row.code }} <b>{{ row.dd }}</b> · {% if pairs %}{{ row.ramp }}/{{ row.right }}{% else %}{{ row.ramp }}{% endif %} 台</small>{% endif %}
       </div>
       {% if row.closed %}<span class="tag">已锁定</span>{% else %}
@@ -76,18 +76,31 @@
   </div>
 {% elif tab == "roster" %}
   <div class="surface-head"><h3>{% if pairs %}双人位置安排{% else %}混团正选名单{% endif %}</h3></div>
-  {% for number, members in official.items %}
-  <div class="team-block"><div class="surface-head"><strong>{{ number }} 队</strong><span class="tag green">正式名单</span></div>
+  {% for team in official %}
+  <div class="team-block"><div class="surface-head"><strong>{% if pairs %}{% if team.number %}{{ team.number }} 队{% else %}{{ team.owner }}{% endif %}{% else %}{{ team.team_name|default:team.owner }}{% if not named_teams %} · {{ team.label|default:"队别待定" }}{% endif %}{% endif %}</strong><span class="tag green">{% if team.number %}正式名单{% else %}待编号码布{% endif %}</span></div>
     <div class="members">
-      {% for member in members %}<div class="member"><span class="slot">{{ member.slot }}</span><span class="bib">{{ member.bib }}</span>
+      {% for member in team.members %}<div class="member"><span class="slot">{{ member.slot }}</span><span class="bib">{{ member.bib|default:"—" }}</span>
         <div class="row-name"><strong>{{ member.name }}</strong><small>{{ member.unit }}{% if member.owner != member.unit %} · 报队 {{ member.owner }}{% endif %}</small></div></div>{% endfor %}
     </div>
   </div>
   {% endfor %}
-  {% if not locked and candidates %}
+  {% for team in pending %}
+  <a class="surface-head" href="?stage={{ stage.anchor }}&amp;tab=invites"><strong>{{ team.team_name|default:team.owner }}{% if not named_teams %} · {{ team.label|default:"队别待定" }}{% endif %}</strong><span class="tag amber">{% if team.ready %}待提交正式队伍{% else %}组队确认中{% endif %}</span></a>
+  {% endfor %}
+  {% if not pairs and full and not locked %}
+  <div class="surface-head">本单位已报两队</div>
+  {% elif not locked and candidates %}
   <form method="post" data-entry-form class="team-form">
     {% csrf_token %}{% include "public_results/entry_fields.html" %}
     <input type="hidden" name="op" value="propose">
+    {% if named_teams %}<label>参赛队名称<input name="team_name" required maxlength="100" autocomplete="off" placeholder="例如吉林长春联队" style="width:100%;min-height:44px;font-size:16px"></label>
+    {% elif not pairs %}<div class="surface-head filters"><label>单位队别
+      <select name="unit_team" required>
+        {% if unit_teams|length > 1 %}<option value="">请选择</option>{% endif %}
+        {% for number,label in unit_teams %}<option value="{{ number }}">{{ label }}</option>{% endfor %}
+      </select></label></div>
+      {% if team_names %}<label>参赛队名称<input name="team_name" maxlength="100" autocomplete="off" placeholder="默认使用{{ unit }}，联合组队可填写联队名" style="width:100%;min-height:44px;font-size:16px"></label>{% endif %}
+    {% endif %}
     <div class="members">
       {% for slot in slots %}
       <div class="member" data-slot="{{ slot }}">
@@ -105,7 +118,7 @@
 {% else %}
   {% for proposal in invitations %}
   <article class="team-block">
-    <header class="surface-head"><div><h3>联合组队</h3><p>报队单位 {{ proposal.owner }}</p></div></header>
+    <header class="surface-head"><div><h3>{{ proposal.team_name|default:"联合组队" }}</h3><p>报队单位 {{ proposal.owner }}{% if not named_teams %} · {{ proposal.label|default:"队别待定" }}{% endif %}</p></div></header>
     <div class="members">
       {% for person in proposal.members %}
       <div class="member"><span class="bib">{{ person.bib }}</span><div class="row-name"><strong>{{ person.name }}</strong><small>{{ person.unit }} · {% if person.slot == "替补" %}替补{% else %}正选 {{ person.slot }}{% endif %}</small></div><span class="tag {% if person.state == '待确认' %}amber{% elif person.state == '已同意' %}green{% endif %}">{{ person.state }}</span></div>
@@ -116,7 +129,8 @@
       {% csrf_token %}{% include "public_results/entry_fields.html" %}
       <input type="hidden" name="proposal" value="{{ proposal.id }}">
       {% if proposal.own %}
-      <button class="outline" name="op" value="cancel">撤销组队</button>
+      <button class="outline" name="op" value="cancel" formnovalidate>撤销组队</button>
+      {% if not named_teams and proposal.ready and not proposal.label %}<label>单位队别<select name="unit_team" required><option value="">请选择</option>{% for number,label in unit_teams %}<option value="{{ number }}">{{ label }}</option>{% endfor %}</select></label>{% endif %}
       {% if proposal.ready %}<button class="primary" name="op" value="confirm">提交正式队伍</button>{% endif %}
       {% else %}<button class="outline" name="op" value="decline">拒绝邀请</button><button class="primary" name="op" value="accept">同意组队</button>{% endif %}
     </form>
@@ -158,7 +172,7 @@
 </dialog>
 {{ candidates|json_script:"entry-candidates" }}
 {% endif %}
-<script src="/live/static/competition/public-entry.js" defer></script>
+<script src="/live/static/competition/public-entry.js?v=1120" defer></script>
 {% endif %}
 </main>
 </body>

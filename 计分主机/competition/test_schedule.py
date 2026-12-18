@@ -153,3 +153,44 @@ class QualificationScheduleTests(TestCase):
         edited.refresh_from_db()
         self.assertEqual(edited.status,"已确认")
         self.assertEqual(Bulletin.objects.filter(round=source).count(),1)
+
+    def test_overall_keeps_all_scores_with_one_final_rank(self):
+        from .report_center import document,render_document
+        from pypdf import PdfReader
+        from io import BytesIO
+        first=self.phase("决赛第1轮",target="决赛第2轮",all_advance=True)
+        final=self.phase("决赛第2轮",carry_score=True)
+        self.entries(first,2)
+        self.publish(first,{1:45,2:25})
+        self.assertEqual(self.advance(first,final).status_code,302)
+        self.publish(final,{1:26,2:34})
+        report=document(final,'overall')
+        text=PdfReader(BytesIO(render_document(report))).pages[0].extract_text()
+        for value in ('决赛第1轮','决赛第2轮','45.00','26.00','71.00','25.00','34.00','59.00'):
+            self.assertIn(value,text)
+        self.assertEqual(text.count('选手1'),1)
+        self.assertNotIn('J1',text)
+
+    def test_overall_only_uses_placing_stage(self):
+        from .report_center import document,render_document
+        from pypdf import PdfReader
+        from io import BytesIO
+        qualifier=self.phase("预赛",1,"决赛",jumps=2,aggregation="best")
+        final=self.phase("决赛")
+        for bib,points in enumerate(((81,71),(51,61),(55,45)),1):
+            for n,score in enumerate(points,1):
+                a=Attempt.objects.create(round=qualifier,bib=str(bib),sequence=bib,jump=n,
+                    name=f"选手{bib}",code=f"A{bib}{n}",dd=3,ramp="1",
+                    status="已公布",outcome="已确认",score=score)
+        freeze(a,self.host)
+        self.assertEqual(self.advance(qualifier,final).status_code,302)
+        Attempt.objects.filter(round=final).update(code="FINAL")
+        self.publish(final,{1:73})
+        report=document(final,"overall")
+        self.assertEqual([[j["code"] for j in entry["jumps"]] for group in report["groups"]
+                          for entry in group["entries"]],[["FINAL"],["A22"],["A31"]])
+        text=PdfReader(BytesIO(render_document(report))).pages[0].extract_text()
+        for value in ("73.00","61.00","55.00"):
+            self.assertIn(value,text)
+        for value in ("81.00","71.00","51.00","45.00","本轮成绩"):
+            self.assertNotIn(value,text)

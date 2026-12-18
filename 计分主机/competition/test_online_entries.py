@@ -44,3 +44,15 @@ class OnlineEntryTests(TestCase):
         self.entry.save(update_fields=["enabled"])
         self.assertIn("停止", self.submit(self.round, "key-a", revision="1"))
         self.assertEqual(Declaration.objects.get().revision, 1)
+
+    def test_sync_returns_receipt_in_same_cycle(self):
+        from unittest.mock import patch
+        from .online_entries import sync
+        command = dict(id=str(uuid4()), generation=1, grant=digest("key-a"), fields=dict(
+            stage=str(self.round.pk), op="motion", row=str(self.row.pk), jump="1", revision="0", code="bFF", ramp="2"))
+        with patch("competition.cloud_publish.call", side_effect=[
+                dict(generation=1, queue=[command]), dict(generation=1, queue=[])]) as call:
+            sync(None, self.entry)
+        self.assertEqual(call.call_count, 2)
+        self.assertEqual(call.call_args.args[2]["receipts"], {command["id"]: ""})
+        self.assertTrue(OnlineEntryReceipt.objects.get().acknowledged)

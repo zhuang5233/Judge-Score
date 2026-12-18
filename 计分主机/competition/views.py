@@ -1,6 +1,6 @@
 from django.contrib.admin.views.decorators import staff_member_required
 from django.db import transaction,IntegrityError
-from django.db.models import Max
+from django.db.models import F,Max
 from django.shortcuts import render,get_object_or_404,redirect
 from django.http import HttpResponseBadRequest,HttpResponseForbidden, HttpResponse
 import csv
@@ -50,8 +50,8 @@ def desk(request):
     if selection and job=="管理员" and page=="entries" and selection.event.meeting_id:
         from .directory import pool
         return pool(request,selection.event.meeting_id,origin=selection)
-    if selection and job=="管理员" and page=="desk" and not request.GET.get("round") and selection.event.meeting_id and selection.event.meeting.live_round:
-        selection=get_object_or_404(rounds,pk=selection.event.meeting.live_round,event__meeting_id=selection.event.meeting_id)
+    if job=="管理员" and page=="desk" and not request.GET.get("round"):
+        selection=rounds.filter(event__archived=False,event__meeting__live_round=F("pk")).first() or selection
     if selection and job!="管理员" and selection.event.meeting_id:
         live_id=selection.event.meeting.live_round
         if live_id:
@@ -69,6 +69,9 @@ def desk(request):
         active=current_attempt(selection)
     if selection and job!="管理员" and selection.phase=="准备" and not active:
         active=starts.filter(status__in=["就绪","成绩待定"]).first()
+    from .teams import display_teams
+    names=display_teams(selection)
+    if active and active.team in names:active.unit=names[active.team]
     if job=="播报员":
         current_identity={field:getattr(active,field) for field in ("id","sequence","bib","name","unit","code","dd","ramp","right_ramp","jump")} if active else None
         published=Bulletin.objects.filter(round=selection).order_by("-version").first()
@@ -172,6 +175,8 @@ def desk(request):
                 order=sorted(range(4), key=lambda idx:(context["totals"][idx],idx))
                 context["cut_low"],context["cut_high"]=order[0]+1,order[-1]+1
             context["next_up"]=starts.filter(status="就绪").first()
+            upcoming=context["next_up"]
+            if upcoming and upcoming.team in names:upcoming.unit=names[upcoming.team]
             context["issues"]=SeatReview.objects.filter(attempt=active,closed_by__isnull=True)
         else:
             context["edition"]=latest
@@ -192,7 +197,9 @@ def desk(request):
                 context["last_rank"]=next((row["rank"] for row in standings if row["bib"]==key),None)
                 context["published_cards"]=[(c["seat"],list(zip(seat_fields(selection,c["seat"]),c["values"]))) for c in last["cards"]]
             finished=[row["id"] for row in latest.content["rows"]] if latest else []
-            context["upcoming"]=Attempt.objects.filter(round=selection).exclude(pk__in=finished).order_by("jump","sequence").values("id","sequence","bib","name","unit","code","dd","ramp","right_ramp","jump")
+            context["upcoming"]=Attempt.objects.filter(round=selection).exclude(pk__in=finished).order_by("jump","sequence").values("id","sequence","bib","name","unit","code","dd","ramp","right_ramp","jump","team")
+            if names:
+                for row in context["upcoming"]:row["unit"]=names.get(row["team"],row["unit"])
         return render(request,"competition/monitor.html",context)
     from .ranking import eligible_for_advance
     eligible=eligible_for_advance(standings,selection) if selection and page=="rank" else [v for v in standings if v["rank"]]
@@ -207,6 +214,7 @@ def desk(request):
         from .difficulty import entry_categories,entry_category
         categories=entry_categories(selection)
         for queued in starts:
+            if queued.team in names:queued.unit=names[queued.team]
             queued.edit_category=entry_category(queued,categories)
             queued.previous_tries=[]
             previous=past.get(queued.replaces_id)
@@ -245,14 +253,14 @@ def action(request,pk):
             current=current_attempt(a.round) if op=="card" and job.startswith("J") else None
             correction=bool(current and current.pk==a.pk and a.status in ("已确认","已公布"))
             withdraw_for_correction=False
-            republish_correction=job=="管理员" and op in ("edit","correct_declaration","correct") and a.status=="已公布"
+            republish_correction=job=="管理员" and op in ("edit","correct_declaration","correct","correct_status") and a.status=="已公布"
             if op=="finish" and a.round.phase not in ("开始","完赛"):
                 return HttpResponse("请先开始本轮",status=409)
-            if a.round.phase!="开始" and (job!="管理员" or op in ("card","activate","depart","confirm","rerun","publish_next")) and not (a.round.phase=="完赛" and (op=="card" and a.status!="收分中" or op=="publish_next" and job=="管理员")):
+            if a.round.phase!="开始" and (job!="管理员" or op in ("card","activate","depart","confirm","rerun","publish_next","DNS","DNF","DSQ","退赛","成绩待定")) and not (a.round.phase=="完赛" and (op=="card" and a.status!="收分中" or op=="publish_next" and job=="管理员")):
                 return HttpResponse("本轮处于"+a.round.phase+"阶段，请由管理员开始比赛后操作",status=409)
             if not scoped_rounds(request.user,Round.objects.filter(pk=a.round_id)).exists(): return HttpResponseForbidden()
-            if a.round.event.archived and (job!="管理员" or op in ("activate","reopen","depart")): return HttpResponse("请先在赛事库取消归档。",status=409)
-            if (job!="管理员" or op in ("reopen","publish_next","rerun","depart","card")) and a.round.event.meeting_id and a.round.event.meeting.live_round!=a.round_id:
+            if a.round.event.archived: return HttpResponse("请先在赛事库取消归档。",status=409)
+            if (job!="管理员" or op in ("reopen","publish_next","rerun","depart","card","pause","resume")) and a.round.event.meeting_id and a.round.event.meeting.live_round!=a.round_id:
                 return HttpResponse("现场轮次已切换，请刷新",status=409)
             if a.status in ("重跳作废","取消编排"): return HttpResponse("本跳已有重跳记录，请核对当前出场",status=409)
             op=request.POST["op"]
@@ -308,6 +316,9 @@ def action(request,pk):
                 a.status="已确认"
                 op=f"管理员更正跳分 {old} → {a.score}"
             elif op=="pause" or op=="resume":
+                subject=current_attempt(a.round) or Attempt.objects.filter(round=a.round,status__in=("就绪","成绩待定")).order_by("jump","sequence").first()
+                if a.round.phase!="开始" or subject!=a:
+                    return HttpResponse("当前出场已变更，请刷新后核对",status=409)
                 a.round.paused=op=="pause"
                 a.round.save(update_fields=["paused"])
             elif a.round.paused: raise ValueError("本轮已暂停")
@@ -339,6 +350,11 @@ def action(request,pk):
             elif op=="reopen" and a.status in ("DNS","DNF","DSQ","退赛","成绩待定"):
                 a.status="收分中"
                 a.outcome=""
+                a.suspended_for_switch=False
+                if a.round.phase=="完赛":
+                    a.round.phase="开始"
+                    a.round.save(update_fields=["phase"])
+                    Record.objects.create(attempt=a,operator=request.user,note="比赛阶段 · 开始 · 恢复收分")
             elif op=="field_note" and job=="管理员":
                 op="现场记录"
             elif op=="activate" and a.status in ("就绪","成绩待定","收分中"):
@@ -360,6 +376,7 @@ def action(request,pk):
                 if a.round.event.meeting_id and a.round.event.meeting.live_round!=a.round_id:
                     raise ValueError("请先切换现场至本轮")
                 a.status="收分中"
+                a.suspended_for_switch=False
             elif op in ("publish","publish_next","finish") and a.status in ("收分中",*CLOSED):
                 from .run_state import publish_current
                 pending=Attempt.objects.filter(round=a.round).exclude(pk=a.pk).exclude(status__in=CLOSED)
@@ -389,9 +406,11 @@ def action(request,pk):
                     a.score=None
                     a.status=status
                 else: raise ValueError("比赛状态无效")
-                a.outcome=""
+                a.outcome=a.status if republish_correction else ""
                 op=f"管理员更正状态 {old} → {status}"
             elif op=="correct" and job=="管理员" and a.status in ("收分中","已确认","已公布"):
+                if a.outcome in ("DNS","DNF","DSQ","退赛"):
+                    return HttpResponse("请先恢复正常完赛再修改分卡",status=409)
                 seat=int(request.POST["seat"])
                 saved=get_object_or_404(Scorecard,attempt=a,seat=seat)
                 if str(saved.values)!=request.POST["before"]:
